@@ -615,17 +615,10 @@ local function shortenConditional(phrase)
     name = CONDITION_ALIASES[name] or name
     if not args then return prefix .. name end
 
+    -- Arguments are only trimmed. known:<name> is not turned into a spell ID: a name matches
+    -- any spell of that name, an ID only one (one rank, one spec's version).
     local parts = {strsplit("/", args)}
-    for i, part in ipairs(parts) do
-        part = trim(part)
-        if name == "known" and part ~= "" and not tonumber(part) then
-            local spellName, spellID = getSpellNameAndID(part)
-            if spellName and spellID and string.len(tostring(spellID)) < string.len(part) then
-                part = tostring(spellID)
-            end
-        end
-        parts[i] = part
-    end
+    for i, part in ipairs(parts) do parts[i] = trim(part) end
     return format("%s%s:%s", prefix, name, table.concat(parts, "/"))
 end
 
