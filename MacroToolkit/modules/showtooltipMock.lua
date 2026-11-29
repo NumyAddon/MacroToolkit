@@ -87,6 +87,8 @@ local function OnEvent(self, event)
     if event == "PLAYER_ENTERING_WORLD" then
         buildCache()
     end
+    -- Apply again on the next tick even if the pick is unchanged: the client may have reset it.
+    wipe(applied)
     timer = 0;
 end
 
