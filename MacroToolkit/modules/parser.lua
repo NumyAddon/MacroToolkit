@@ -521,22 +521,16 @@ local function validateCondition(condition, optionArguments, parameters)
                 colorArguments = format("|c%s", MT.db.profile.spellcolour)
             end
         elseif (tr_condition == "worn" or tr_condition == "equipped") and #optionArguments > 0 then
-            local allKnown, unknownArgument = true, nil
+            -- Colour only; a name that matches no item type is not reported, because other
+            -- names (inventory slot types such as Two-Hand) may be valid too.
+            local allKnown = true
             for _, argument in ipairs(optionArguments) do
-                local known = isItemTypeName(argument)
-                if known == nil then
-                    allKnown = nil -- the client gave no type names, so do not judge
-                    break
-                elseif not known then
-                    allKnown, unknownArgument = false, argument
+                if not isItemTypeName(argument) then
+                    allKnown = false
                     break
                 end
             end
-            if allKnown then
-                colorArguments = format("|c%s", MT.db.profile.itemcolour)
-            elseif allKnown == false and MT.db.profile.unknown then
-                msg = format("%s: [%s%s|r:%s]", L["Unknown parameter"], conditionColor, tr_condition, trim(unknownArgument))
-            end
+            if allKnown then colorArguments = format("|c%s", MT.db.profile.itemcolour) end
         end
     else
         msg = format("%s|r", msg)
