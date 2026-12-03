@@ -42,6 +42,7 @@ MT.defaults = {
         visshorten = true, visbind = true, visdrake = false,
         --escape = true,
         confirmdelete = true,
+        gearsearchhidden = false,
         x = (UIParent:GetWidth() - 638) / 2,
         y = (UIParent:GetHeight() - 424) / 2,
         height = 424,
@@ -166,6 +167,7 @@ function MT:eventHandler(this, event, arg1, ...)
         MTF = MT:CreateMTFrame()
         MT:SetMacros(true)
         MT:CreateSecureFrames()
+        MT:InitGearManagerIconSearch()
         --upgrade extended macro variables
         MT:CorrectExtendedMacros()
         MT.db.char.classFile = select(2, UnitClass('player'))

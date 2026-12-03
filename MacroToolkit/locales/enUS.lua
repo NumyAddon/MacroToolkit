@@ -146,6 +146,8 @@ L["Spell ID"] = true
 L["Search by spell ID"] = true
 L["(experimental)"] = true
 L["Reset position"] = true
+L["Search Icons"] = true
+L["Hide Search"] = true
 
 --conditions
 L["Condition Builder"] = true
