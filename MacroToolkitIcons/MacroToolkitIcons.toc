@@ -14,4 +14,17 @@
 ## X-Curse-Project-ID: 47117
 ## X-Wago-ID: jK8XprKy
 
-..\MacroToolkit\modules\textures.lua
+data\textures.lua
+
+data\itemNames_enUS.lua [AllowLoadTextLocale enUS]
+data\itemNames_enUS.lua [AllowLoadTextLocale enGB]
+data\itemNames_deDE.lua [AllowLoadTextLocale deDE]
+data\itemNames_esES.lua [AllowLoadTextLocale esES]
+data\itemNames_esMX.lua [AllowLoadTextLocale esMX]
+data\itemNames_frFR.lua [AllowLoadTextLocale frFR]
+data\itemNames_itIT.lua [AllowLoadTextLocale itIT]
+data\itemNames_koKR.lua [AllowLoadTextLocale koKR]
+data\itemNames_ptBR.lua [AllowLoadTextLocale ptBR]
+data\itemNames_ruRU.lua [AllowLoadTextLocale ruRU]
+data\itemNames_zhCN.lua [AllowLoadTextLocale zhCN]
+data\itemNames_zhTW.lua [AllowLoadTextLocale zhTW]

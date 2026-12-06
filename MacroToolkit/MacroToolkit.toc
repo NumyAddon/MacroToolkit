@@ -12,7 +12,7 @@
 ## X-GameFamily: [Family]
 ## IconTexture: Interface\AddOns\MacroToolkit\mtsm
 ## Version: @project-version@
-## SavedVariables: MacroToolkitDB
+## SavedVariables: MacroToolkitDB, MacroToolkitCacheDB
 ## OptionalDeps: ElvUI, Ace3
 ## X-Curse-Project-ID: 47117
 ## X-Wago-ID: jK8XprKy

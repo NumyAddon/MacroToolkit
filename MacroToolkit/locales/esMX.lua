@@ -9,9 +9,7 @@ L["%s is trying to send you a macro. Accept?"] = "%s is trying to send you a mac
 --Translation missing
 L["(experimental)"] = "(experimental)"
 --Translation missing
-L["Ability icons"] = "Ability icons"
 --Translation missing
-L["Achievement icons"] = "Achievement icons"
 --Translation missing
 L["Additional conditions"] = "Additional conditions"
 --Translation missing
@@ -67,7 +65,6 @@ L["Condition Builder"] = "Condition Builder"
 --Translation missing
 L["Conditions"] = "Conditions"
 --Translation missing
-L["Control which icons are available to pick for macros"] = "Control which icons are available to pick for macros"
 --Translation missing
 L["Copy an extended macro from another character"] = "Copy an extended macro from another character"
 --Translation missing
@@ -172,7 +169,6 @@ L["help"] = "friendly"
 --Translation missing
 L["Hide 'Macro shortened by n characters' popup"] = "Hide 'Macro shortened by n characters' popup"
 --Translation missing
-L["Icons"] = "Icons"
 --Translation missing
 L["indoors"] = "indoors"
 --Translation missing
@@ -188,9 +184,7 @@ L["Invalid condition"] = "Invalid condition"
 --Translation missing
 L["Invalid target"] = "Invalid target"
 --Translation missing
-L["Inventory icons"] = "Inventory icons"
 --Translation missing
-L["Item icons"] = "Item icons"
 --Translation missing
 L["Key bind only"] = "Key bind only"
 --Translation missing
@@ -224,7 +218,6 @@ L["Manage Backups"] = "Manage Backups"
 --Translation missing
 L["MiddleButton"] = "middle mouse button"
 --Translation missing
-L["Miscellaneous icons"] = "Miscellaneous icons"
 --Translation missing
 L["mod"] = "modifier key"
 --Translation missing
@@ -308,7 +301,6 @@ L["Profiles"] = "Profiles"
 --Translation missing
 L["pvptalent"] = "PVP talent"
 --Translation missing
-L["Question mark icon"] = "Question mark icon"
 --Translation missing
 L["raid"] = "in your raid group"
 --Translation missing
@@ -362,7 +354,6 @@ L["spec"] = "spec"
 --Translation missing
 L["specific Macro Toolkit user"] = "specific Macro Toolkit user"
 --Translation missing
-L["Spell icons"] = "Spell icons"
 --Translation missing
 L["Spell ID"] = "Spell ID"
 --Translation missing

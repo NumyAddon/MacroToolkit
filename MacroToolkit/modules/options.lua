@@ -152,7 +152,6 @@ local checkPanel = {
                 else
                     MacroToolkit.usingiconlib = nil
                     MacroToolkit.TextureNames = nil
-                    collectgarbage("collect")
                 end
             end,
         },
@@ -323,103 +322,6 @@ local coloursPanel = {
             name = L["Comments"],
             get = function() return MT:HexToRGB(MT.db.profile.comcolour) end,
             set = function(info, r, g, b, a) MT.db.profile.comcolour = MT:RGBToHex(r, g, b, a) end
-        },
-    },
-}
-
-local iconsPanel = {
-    order = 3,
-    type = "group",
-    name = L["Icons"],
-    args = {
-        override = {
-            order = 1,
-            type = "description",
-            name = L["Control which icons are available to pick for macros"],
-        },
-        dynamic = {
-            order = 2,
-            type = "toggle",
-            width = "full",
-            name = L["Question mark icon"],
-            get = function() return MT.db.profile.dynamicicon end,
-            set = function(info, value)
-                    MT.db.profile.dynamicicon = value
-                    MacroToolkitPopupIcons:SetSectionVisibility("DynamicIcon", value)
-                    MT:UpdateIconCount()
-                end,
-        },
-        abilityicons = {
-            order = 3,
-            type = "toggle",
-            width = "full",
-            name = L["Ability icons"],
-            get = function() return MT.db.profile.abilityicons end,
-            set = function(info, value)
-                    MT.db.profile.abilityicons = value
-                    MacroToolkitPopupIcons:SetSectionVisibility("AbilityIcons", value)
-                    MT:UpdateIconCount()
-                end,
-        },
-        achicons = {
-            order = 4,
-            type = "toggle",
-            width = "full",
-            name = L["Achievement icons"],
-            get = function() return MT.db.profile.achicons end,
-            set = function(info, value)
-                    MT.db.profile.achicons = value
-                    MacroToolkitPopupIcons:SetSectionVisibility("AchievementIcons", value)
-                    MT:UpdateIconCount()
-                end,
-        },
-        invicons = {
-            order = 5,
-            type = "toggle",
-            width = "full",
-            name = L["Inventory icons"],
-            get = function() return MT.db.profile.invicons end,
-            set = function(info, value)
-                    MT.db.profile.invicons = value
-                    MacroToolkitPopupIcons:SetSectionVisibility("InventoryIcons", value)
-                    MT:UpdateIconCount()
-                end,
-        },
-        itemicons = {
-            order = 6,
-            type = "toggle",
-            width = "full",
-            name = L["Item icons"],
-            get = function() return MT.db.profile.itemicons end,
-            set = function(info, value)
-                    MT.db.profile.itemicons = value
-                    MacroToolkitPopupIcons:SetSectionVisibility("ItemIcons", value)
-                    MT:UpdateIconCount()
-                end,
-        },
-        spellicons = {
-            order = 7,
-            type = "toggle",
-            width = "full",
-            name = L["Spell icons"],
-            get = function() return MT.db.profile.spellicons end,
-            set = function(info, value)
-                    MT.db.profile.spellicons = value
-                    MacroToolkitPopupIcons:SetSectionVisibility("SpellIcons", value)
-                    MT:UpdateIconCount()
-                end,
-        },
-        miscicons = {
-            order = 8,
-            type = "toggle",
-            width = "full",
-            name = L["Miscellaneous icons"],
-            get = function() return MT.db.profile.miscicons end,
-            set = function(info, value)
-                    MT.db.profile.miscicons = value
-                    MacroToolkitPopupIcons:SetSectionVisibility("MiscellaneousIcons", value)
-                    MT:UpdateIconCount()
-                end,
         },
     },
 }
@@ -870,20 +772,6 @@ local function resetoptions()
     MT.OptionsFrame:Show()
 end
 
-local function reseticons()
-    for k, v in pairs(MT.defaults.profile) do
-        if string.find(k, "icon") then MT.db.profile[k] = v end
-    end
-    MacroToolkitPopupIcons:SetSectionVisibility("DynamicIcon", MT.defaults.profile.dynamicicon)
-    MacroToolkitPopupIcons:SetSectionVisibility("AbilityIcons", MT.defaults.profile.abilityicons)
-    MacroToolkitPopupIcons:SetSectionVisibility("AchievementIcons", MT.defaults.profile.achicons)
-    MacroToolkitPopupIcons:SetSectionVisibility("InventoryIcons", MT.defaults.profile.invicons)
-    MacroToolkitPopupIcons:SetSectionVisibility("ItemIcons", MT.defaults.profile.itemicons)
-    MacroToolkitPopupIcons:SetSectionVisibility("SpellIcons", MT.defaults.profile.spellicons)
-    MacroToolkitPopupIcons:SetSectionVisibility("miscIcons", MT.defaults.profile.miscicons)
-    MT:UpdateIconCount()
-end
-
 local function resetinterface()
     for k, v in pairs(MT.defaults.profile) do
         if string.sub(k, 1, 3) == "vis" or k == "fonts" or k == "scale" or k == "height" then MT.db.profile[k] = v end
@@ -909,15 +797,12 @@ function MT:CreateOptions()
     Settings.RegisterAddOnCategory(category)
     AceConfig:RegisterOptionsTable("MacroToolkitOptionsCheck", checkPanel)
     AceConfig:RegisterOptionsTable("MacroToolkitOptionsColours", coloursPanel)
-    AceConfig:RegisterOptionsTable("MacroToolkitOptionsIcons", iconsPanel)
     AceConfig:RegisterOptionsTable("MacroToolkitOptionsInterface", interfacePanel)
     AceConfig:RegisterOptionsTable("MacroToolkitOptionsProfiles", AceDBOptions:GetOptionsTable(MT.db))
     MT.OptionsFrame = AceConfigDialog:AddToBlizOptions("MacroToolkitOptionsCheck", _G.MAIN_MENU, self.categoryID)
     MT.OptionsFrame.default = function() resetoptions() end
     MT.ColoursFrame = AceConfigDialog:AddToBlizOptions("MacroToolkitOptionsColours", L["Syntax Highlighting"], self.categoryID)
     MT.ColoursFrame.default = function() resetcolours() end
-    MT.IconsFrame = AceConfigDialog:AddToBlizOptions("MacroToolkitOptionsIcons", L["Icons"], self.categoryID)
-    MT.IconsFrame.default = function() reseticons() end
     MT.InterfaceFrame = AceConfigDialog:AddToBlizOptions("MacroToolkitOptionsInterface", _G.UIOPTIONS_MENU, self.categoryID)
     MT.InterfaceFrame.default = function() resetinterface() end
     AceConfigDialog:AddToBlizOptions("MacroToolkitOptionsProfiles", L["Profiles"], self.categoryID)

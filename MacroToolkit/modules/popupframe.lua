@@ -17,52 +17,48 @@ local function GetSpellTabInfo(index)
     end
 end
 local GetSpellBookItemInfo = GetSpellBookItemInfo or C_SpellBook.GetSpellBookItemType
+-- C_SpellBook.GetSpellBookItemType returns Enum.SpellBookItemType values, the old global returned strings
+local FUTURE_SPELL, FLYOUT = "FUTURESPELL", "FLYOUT"
+if not _G.GetSpellBookItemInfo then FUTURE_SPELL, FLYOUT = Enum.SpellBookItemType.FutureSpell, Enum.SpellBookItemType.Flyout end
 local GetSpellBookItemTexture = GetSpellBookItemTexture or C_SpellBook.GetSpellBookItemTexture
 local GetSpellTexture = GetSpellTexture or C_Spell.GetSpellTexture
-local GetSpellInfo;
-do -- todo: rework after 11.0 release
-	GetSpellInfo = _G.GetSpellInfo or function(spellID)
-		if not spellID then
-			return nil;
-		end
-
-		local spellInfo = C_Spell.GetSpellInfo(spellID);
-		if spellInfo then
-			return spellInfo.name, nil, spellInfo.iconID, spellInfo.castTime, spellInfo.minRange, spellInfo.maxRange, spellInfo.spellID, spellInfo.originalIconID;
-		end
-	end
-end
+local NumyFunctionProfiler = _G.NumyFunctionProfiler
 
 MT.MACRO_ICON_FILENAMES = {}
 
-local function doicongroups()
+-- An icon selector section; IndexOf finds the macro's own icon when the popup opens without going through the scan,
+-- and the search scan reads textures and kind directly rather than call GetIconInfo for every icon
+local function iconSection(textures, kind)
+	return {
+		count = #textures,
+		textures = textures,
+		kind = kind,
+		GetIconInfo = function(id) return id, kind, textures[id] end,
+		IndexOf = function(fileID, upperName)
+			for i = 1, #textures do
+				local texture = textures[i]
+				if texture == fileID or (type(texture) == "string" and string.upper(texture) == upperName) then return i end
+			end
+		end,
+	}
+end
+
+--- Builds the popup's icon section: every macro icon. Each icon's name is lower-cased on the way, so the first search
+--- doesn't have to. The icon search's warm-up runs it a little per frame (pause yields once its share of the frame is
+--- used); the popup runs it at once if the warm-up didn't get to it.
+--- @param pause fun(force: boolean?)?
+function MT:BuildIconSection(pause)
+	if MT.iconsection then return end
 	MT:RefreshPlayerSpellIconInfo()
-	local abilitytextures, achtextures, invtextures = {}, {}, {}
-	local itemtextures, misctextures, spelltextures = {}, {}, {}
-	local index = 1
-	repeat
-		local texture = MT:GetBlizzSpellorMacroIconInfo(index)
-		local t = string.lower(texture or "")
-		if string.find(t, "spell_") then tinsert(spelltextures, texture)
-		elseif string.find(t, "ability_") then tinsert(abilitytextures, texture)
-		elseif string.find(t, "achievement_") then tinsert(achtextures, texture)
-		elseif string.find(t, "inv_") and t ~= "inv_misc_questionmark" then tinsert(invtextures, texture)
-		elseif string.find(t, "item_") then tinsert(itemtextures, texture)
-		elseif t ~= "" then tinsert(misctextures, texture) end
-		index = index + 1
-	until not texture
-	MT.numabilityicons = #abilitytextures
-	MT.numachicons = #achtextures
-	MT.numinvicons = #invtextures
-	MT.numitemicons = #itemtextures
-	MT.nummiscicons = #misctextures
-	MT.numspellicons = #spelltextures
-	MT.abilityicons = {count = #abilitytextures, GetIconInfo = function(id) return id, "Ability", abilitytextures[id] end }
-	MT.achicons = {count = #achtextures, GetIconInfo = function(id) return id, "Achievement", achtextures[id] end }
-	MT.invicons = {count = #invtextures, GetIconInfo = function(id) return id, "Inventory", invtextures[id] end }
-	MT.itemicons = {count = #itemtextures, GetIconInfo = function(id) return id, "Item", itemtextures[id] end }
-	MT.miscicons = {count = #misctextures, GetIconInfo = function(id) return id, "Miscellaneous", misctextures[id] end }
-	MT.spellicons = {count = #spelltextures, GetIconInfo = function(id) return id, "Spell", spelltextures[id] end }
+	local textures = {}
+	local iconSelector = LibStub("LibAdvancedIconSelector-MTK")
+	for index, info in ipairs(MT.MACRO_ICON_FILENAMES) do
+		local texture = tonumber(info) or info
+		textures[index] = texture
+		iconSelector:GetLowerTextureName(texture)
+		if pause and index % 256 == 0 then pause() end
+	end
+	MT.iconsection = iconSection(textures, "Icon")
 end
 
 function MT:CreateMTPopup()
@@ -116,9 +112,6 @@ function MT:CreateMTPopup()
 	mtpfcicon:SetText(_G.MACRO_POPUP_CHOOSE_ICON)
 	mtpfcicon:SetPoint("TOPLEFT", 24, -69)
 
-	local mtpfavailable = mtpf:CreateFontString("MacroToolkitPopupAvailable", "BACKGROUND", "GameFontHighlightSmall")
-	mtpfavailable:SetPoint("LEFT", mtpfcicon, "RIGHT", 20, 0)
-
 	local mtpfedit = CreateFrame("EditBox", "MacroToolkitPopupEdit", mtpf, "BackdropTemplate")
 	mtpfedit:SetMaxLetters(16)
 	mtpfedit:SetSize(182, 20)
@@ -153,17 +146,15 @@ function MT:CreateMTPopup()
 	mtpfedit:SetScript("OnEscapePressed", function() MT:CancelEdit() end)
 	mtpfedit:SetScript("OnEnterPressed", function() if MacroToolkitPopupOk:IsEnabled() then MT:PopupOkayButtonOnClick() end end)
 
-	doicongroups()
+	-- normally done by the icon search's warm-up after the MacroToolkit frame was first shown
+	MT:FinishIconSearchWarmUp()
+	MT:BuildIconSection()
 	local aisoptions = {
 		contentInsets = {0, 0, 0, 0},
-		sectionOrder = {"DynamicIcon", "SpellIcons", "AbilityIcons", "AchievementIcons", "InventoryIcons", "ItemIcons", "MiscellaneousIcons"},
+		sectionOrder = {"DynamicIcon", "SearchResults", "Icons"},
 		sections = {
-			AbilityIcons = MT.abilityicons,
-			AchievementIcons = MT.achicons,
-			InventoryIcons = MT.invicons,
-			SpellIcons = MT.spellicons,
-			ItemIcons = MT.itemicons,
-			MiscellaneousIcons = MT.miscicons,
+			SearchResults = MT:GetIconSearchResultsSection(),
+			Icons = MT.iconsection,
 		},
 	}
 	local aisframe = MT.AIS:CreateIconSelectorFrame("MacroToolkitPopupIcons", mtpf, aisoptions)
@@ -173,46 +164,25 @@ function MT:CreateMTPopup()
 	aisframe.scrollFrame.ScrollBar:SetPoint("TOPLEFT", aisframe.scrollFrame, "TOPRIGHT", -10, -36)
 	aisframe.scrollFrame.ScrollBar:SetPoint("BOTTOMLEFT", aisframe.scrollFrame, "BOTTOMRIGHT", -10, 36)
 	aisframe:SetScript("OnSelectedIconChanged", function(this) MT:SelectTexture(this:GetSelectedIcon()) end)
+	MT:AttachIconSearch(aisframe)
 
 	local searchLabel = mtpf:CreateFontString(nil, "ARTWORK", "GameFontNormal")
 	searchLabel:SetText(format("%s:", _G.SEARCH))
 	searchLabel:SetHeight(22)
 	searchLabel:SetPoint("TOPLEFT", aisframe, "BOTTOMLEFT", 20, 15)
 
-	local function searchtextchanged(editBox, userInput)
-		if userInput then
-			local searchtext = editBox:GetText()
-			-- ticket 149
-			if MT.SpellCheck then
-				local _, _, textnum, _, _, _ = GetSpellInfo(searchtext)
-				searchtext = textnum or ""
-			end
-			aisframe:SetSearchParameter(searchtext)
-		end
-	end
-
 	local searchBox = CreateFrame("EditBox", "MacroToolkitSearchBox", mtpf, "BackdropTemplate,InputBoxTemplate")
 	searchBox:SetAutoFocus(false)
 	searchBox:SetSize(150, 22)
 	searchBox:SetPoint("LEFT", searchLabel, "RIGHT", 10, 0)
-	searchBox:SetScript("OnTextChanged", searchtextchanged)
-
-	local spellsearch = CreateFrame("CheckButton", "MacroToolkitSpellCheck", mtpf, "BackdropTemplate,UICheckButtonTemplate")
-	spellsearch:SetSize(32, 32)
-	spellsearch:SetPoint("LEFT", searchBox, "RIGHT", 10, 0)
-
-	local function showchecktip()
-		GameTooltip:SetOwner(MacroToolkitSpellCheck, "ANCHOR_TOPRIGHT")
-		GameTooltip:ClearLines()
-		GameTooltip:AddDoubleLine(format("%s%s%s",_G.NORMAL_FONT_COLOR_CODE, L["Spell ID"], _G.FONT_COLOR_CODE_CLOSE))
-		GameTooltip:AddLine(L["Search by spell ID"], 1, 1, 1)
-		--GameTooltip:AddLine(L["(experimental)"], 1, 1, 1)
+	searchBox:SetScript("OnTextChanged", function(this, userInput) if userInput then aisframe:SetSearchParameter(this:GetText()) end end)
+	searchBox:SetScript("OnEnter", function(this)
+		GameTooltip:SetOwner(this, "ANCHOR_TOPRIGHT")
+		GameTooltip:AddLine(_G.SEARCH, 1, 1, 1)
+		GameTooltip:AddLine(L["Icon, spell, item or mount name, or a spell, item or icon ID."], nil, nil, nil, true)
 		GameTooltip:Show()
-	end
-
-	spellsearch:SetScript("OnEnter", showchecktip)
-	spellsearch:SetScript("OnLeave", function() GameTooltip:Hide() end)
-	spellsearch:SetScript("OnClick", function(this, button) MT.SpellCheck = this:GetChecked() searchtextchanged(MacroToolkitSearchBox, true) end)
+	end)
+	searchBox:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	--[[
 	local mtpfscroll = CreateFrame("ScrollFrame", "MacroToolkitPopupScroll", mtpf, "FauxScrollFrameTemplate")
 	mtpfscroll:SetSize(296, 276)
@@ -285,11 +255,14 @@ function MT:CreateMTPopup()
 					local extraMacroInfo = MT.db.global.extra[tostring(MacroToolkitFrame.selectedMacro)]
 					mtpfedit:SetText(extraMacroInfo.name)
 					aisframe:SetSelectionByName(extraMacroInfo.texture)
+					-- OK keeps the macro's own icon until another one is picked, even before the scan finds it
+					this.selectedTexture = extraMacroInfo.texture
 				else
 					local name = GetMacroInfo(MacroToolkitFrame.selectedMacro)
 					local icon = MT:GetPickedMacroIcon(MacroToolkitFrame.selectedMacro)
 					mtpfedit:SetText(name)
 					aisframe:SetSelectionByName(icon)
+					this.selectedTexture = icon
 				end
 			end
 			MacroToolkitEdit:Disable()
@@ -307,14 +280,6 @@ function MT:CreateMTPopup()
 			MacroToolkitFlyout:Disable()
 			MacroToolkitCustom:Disable()
 			MacroToolkitConditions:Disable()
-			aisframe:SetSectionVisibility("DynamicIcon", MT.db.profile.dynamicicon)
-			aisframe:SetSectionVisibility("AbilityIcons", MT.db.profile.abilityicons)
-			aisframe:SetSectionVisibility("AchievementIcons", MT.db.profile.achicons)
-			aisframe:SetSectionVisibility("InventoryIcons", MT.db.profile.invicons)
-			aisframe:SetSectionVisibility("ItemIcons", MT.db.profile.itemicons)
-			aisframe:SetSectionVisibility("MiscellaneousIcons", MT.db.profile.miscicons)
-			aisframe:SetSectionVisibility("SpellIcons", MT.db.profile.spellicons)
-			MT:UpdateIconCount()
 		end)
 
 	mtpf:SetScript("OnHide",
@@ -338,14 +303,18 @@ function MT:CreateMTPopup()
 			MacroToolkitCustom:Enable()
 			--PlaySound("igCharacterInfoClose")
 			PlaySound(840)
+			this.selectedIcon, this.selectedTexture = nil, nil
+			-- start the next open with the full list; the search is stopped so the cleared text doesn't run one now
+			searchBox:SetText("")
+			aisframe:SetSearchParameter("")
+			aisframe.search:Stop()
+			MT:ResetIconSearch()
 			local numMacros
 			local numAccountMacros, numCharacterMacros = GetNumMacros()
 			numMacros = (MacroToolkitFrame.macroBase == 0) and numAccountMacros or numCharacterMacros
 			if PanelTemplates_GetSelectedTab(MacroToolkitFrame) == 3 then numMacros = MT:CountExtra() end
 			if numMacros < MacroToolkitFrame.macroMax then MacroToolkitNew:Enable() end
 			PanelTemplates_UpdateTabs(MacroToolkitFrame)
-			_G.MACRO_ICON_FILENAMES = nil
-			collectgarbage()
 		end)
 
 	local mtpfgl = CreateFrame("Button", "MacroToolkitPopupGoLarge", mtpf, "BackdropTemplate,UIPanelButtonTemplate")
@@ -365,9 +334,7 @@ function MT:CreateMTPopup()
 			mtpfcancel:SetSize(105, 22)
 			mtpfok:SetSize(125, 22)
 			mtpfgl:SetText(L["Go Small"])
-			MT.gonelarge = true
-			--PlaySound("igCharacterInfoOpen")
-			PlaySound(839)
+			MT.db.profile.largepopup = true
 		end
 
 	MT.gosmall =
@@ -385,22 +352,25 @@ function MT:CreateMTPopup()
 			mtpfcancel:SetSize(78, 22)
 			mtpfok:SetSize(78, 22)
 			mtpfgl:SetText(L["Go Large"])
-			MT.gonelarge = nil
-			--PlaySound("igCharacterInfoClose")
-			PlaySound(840)
+			MT.db.profile.largepopup = false
 		end
 
-	mtpfgl:SetText(L["Go Large"])
 	mtpfgl:SetSize(78, 22)
 	mtpfgl:SetPoint("TOPRIGHT", -13, -62)
 	mtpfgl:SetScript("OnClick",
 		function()
-			if MT.gonelarge then
+			if MT.db.profile.largepopup then
 				MT.gosmall()
 			else
 				MT.golarge()
 			end
 		end)
+	if MT.db.profile.largepopup then MT.golarge() else MT.gosmall() end
+	if NumyFunctionProfiler then
+		for _, script in ipairs({"OnShow", "OnHide"}) do
+			mtpf:SetScript(script, NumyFunctionProfiler:Wrap("MacroToolkit", "IconPopup", script, mtpf:GetScript(script)))
+		end
+	end
 
 	return mtpf
 end
@@ -418,13 +388,13 @@ function MT:RefreshPlayerSpellIconInfo()
 		for j = offset, tabEnd - 1 do
 			--to get spell info by slot, you have to pass in a pet argument
 			local spellType, ID = GetSpellBookItemInfo(j, spellBank);
-			if (spellType ~= "FUTURESPELL") then
+			if (spellType ~= FUTURE_SPELL) then
 				local fileID = GetSpellBookItemTexture(j, spellBank)
 				if (fileID) then
 					activeIcons[fileID] = true
 				end
 			end
-			if (spellType == "FLYOUT") then
+			if (spellType == FLYOUT) then
 				local _, _, numSlots, isKnown = GetFlyoutInfo(ID)
 				if (isKnown and numSlots > 0) then
 					for k = 1, numSlots do
@@ -441,15 +411,19 @@ function MT:RefreshPlayerSpellIconInfo()
 		end
 	end
 
-	MT.MACRO_ICON_FILENAMES = {}
+	-- filled locally and set at the end, so a restore while the warm-up is paused here can't add to a half-built list
+	local icons = {}
 	for fileDataID in pairs(activeIcons) do
-		MT.MACRO_ICON_FILENAMES[#MT.MACRO_ICON_FILENAMES + 1] = fileDataID
+		icons[#icons + 1] = fileDataID
 	end
 
-	GetLooseMacroIcons(MT.MACRO_ICON_FILENAMES )
-	GetLooseMacroItemIcons(MT.MACRO_ICON_FILENAMES)
-	GetMacroIcons(MT.MACRO_ICON_FILENAMES)
-	GetMacroItemIcons(MT.MACRO_ICON_FILENAMES)
+	GetLooseMacroIcons(icons)
+	GetLooseMacroItemIcons(icons)
+	-- the game's macro and item icons, cached with the icon search's data
+	for _, icon in ipairs(MT:GetBaseMacroIcons()) do
+		icons[#icons + 1] = icon
+	end
+	MT.MACRO_ICON_FILENAMES = icons
 end
 
 function MT:GetSpellorMacroIconInfo(index)
@@ -487,7 +461,9 @@ end
 function MT:SelectTexture(selectedIcon)
 	mtpf.selectedIcon = selectedIcon
 	mtpf.selectedIconTexture = nil
-	local texture = MT:GetSpellorMacroIconInfo(mtpf.selectedIcon) or selectedIcon or "INV_Misc_QuestionMark"
+	-- kept apart from the index: search results move, so the index may point at another icon by the time OK is clicked
+	mtpf.selectedTexture = MT:GetSpellorMacroIconInfo(selectedIcon)
+	local texture = mtpf.selectedTexture or selectedIcon or "INV_Misc_QuestionMark"
 	if type(texture) == "number" then
 		MacroToolkitSelMacroButton.Icon:SetTexture(texture)
 	else
@@ -551,7 +527,7 @@ function MT:PopupOkayButtonOnClick()
 		MacroToolkitPopup:Hide()
 	else
 		local index = 1
-		local iconTexture = MT:GetSpellorMacroIconInfo(MacroToolkitPopup.selectedIcon)
+		local iconTexture = MacroToolkitPopup.selectedTexture
 		local text = MacroToolkitPopupEdit:GetText()
 		text = string.gsub(text, "\"", "")
 		if MacroToolkitPopup.mode == "new" then
@@ -578,18 +554,9 @@ function MT:PopupOkayButtonOnClick()
 	end
 end
 
-function MT:UpdateIconCount()
-	local icframe = MacroToolkitPopupIcons
-	local dy = icframe:GetSectionVisibility("DynamicIcon")
-	local ab = icframe:GetSectionVisibility("AbilityIcons")
-	local ac = icframe:GetSectionVisibility("AchievementIcons")
-	local inv = icframe:GetSectionVisibility("InventoryIcons")
-	local it = icframe:GetSectionVisibility("ItemIcons")
-	local mi = icframe:GetSectionVisibility("MiscellaneousIcons")
-	local sp = icframe:GetSectionVisibility("SpellIcons")
-	local dyc, abc, acc, invc, itc, mic, spc = 1, MT.numabilityicons, MT.numachicons, MT.numinvicons, MT.numitemicons, MT.nummiscicons, MT.numspellicons
-	local visicons = 0 + (dy and dyc or 0) + (ab and abc or 0) + (ac and acc or 0) + (inv and invc or 0) + (it and itc or 0) + (mi and mic or 0) + (sp and spc or 0)
-	local filtered = (not dy) or (not ab) or (not ac) or (not inv) or (not it) or (not mi) or (not sp)
-	if filtered then MacroToolkitPopupAvailable:SetFormattedText("%s: %d", _G.AVAILABLE, visicons)
-	else MacroToolkitPopupAvailable:SetText("") end
+-- BuildIconSection and RefreshPlayerSpellIconInfo aren't wrapped: in the warm-up they yield, which would time whole frames
+if NumyFunctionProfiler then
+	for _, name in ipairs({"CreateMTPopup", "SelectTexture", "PopupOkayButtonOnClick"}) do
+		NumyFunctionProfiler:WrapInPlace("MacroToolkit", "MT", MT, name)
+	end
 end

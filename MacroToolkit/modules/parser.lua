@@ -14,14 +14,13 @@ local function escape(s) return (s:gsub("[%-%.%+%[%]%(%)%$%^%%%?%*]","%%%1"):gsu
 
 local LibTalentTree = LibStub("LibTalentTree-1.0");
 local LibTalentTreeExists = LibTalentTree:IsCompatible();
-local spellNameCache;
-local function getSpellNameCache()
-    if spellNameCache then return spellNameCache end
-    spellNameCache = {}
-    -- for now, just built based on current class' talents, and only for retail
-    if not LibTalentTreeExists then return spellNameCache end
+--- Calls func(spellID) for each talent spell of a class, hero talents included. Retail only (LibTalentTree).
+--- @param class string|number # class file name or classID
+--- @param func fun(spellID: number)
+function MT:ForEachTalentSpell(class, func)
+    if not LibTalentTreeExists then return end
 
-    local treeId = LibTalentTree:GetClassTreeID(UnitClassBase('player'));
+    local treeId = LibTalentTree:GetClassTreeID(class);
     local nodes = C_Traits.GetTreeNodes(treeId);
     for _, nodeId in ipairs(nodes) do
         local nodeInfo = LibTalentTree:GetNodeInfo(nodeId);
@@ -29,11 +28,20 @@ local function getSpellNameCache()
             local entryInfo = LibTalentTree:GetEntryInfo(entryID);
             local definitionInfo = entryInfo and entryInfo.definitionID and C_Traits.GetDefinitionInfo(entryInfo.definitionID);
             local spellID = definitionInfo and definitionInfo.spellID;
-            if spellID and C_Spell.GetSpellName(spellID) then
-                spellNameCache[string.lower(C_Spell.GetSpellName(spellID))] = spellID;
-            end
+            if spellID then func(spellID) end
         end
     end
+end
+
+local spellNameCache;
+local function getSpellNameCache()
+    if spellNameCache then return spellNameCache end
+    spellNameCache = {}
+    -- for now, just built based on current class' talents, and only for retail
+    MT:ForEachTalentSpell(UnitClassBase('player'), function(spellID)
+        local name = C_Spell.GetSpellName(spellID);
+        if name then spellNameCache[string.lower(name)] = spellID; end
+    end);
 
     return spellNameCache;
 end

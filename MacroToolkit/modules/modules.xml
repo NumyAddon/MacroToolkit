@@ -6,6 +6,8 @@ https://raw.githubusercontent.com/Gethe/wow-ui-source/refs/heads/live/Interface/
 	<Script file="options.lua"/>
 	<Script file="mainframe.lua"/>
 	<Script file="restoreframe.lua"/>
+	<Script file="..\data\iconSearch.lua"/>
+	<Script file="iconsearch.lua"/>
 	<Script file="popupframe.lua"/>
 	<Script file="scriptframe.lua"/>
 	<Script file="builderframe.lua"/>

@@ -3,7 +3,7 @@ local MT = MacroToolkit
 local MTF
 local L, _G = MT.L, _G
 local LSM = MT.LS("LibSharedMedia-3.0")
-local format, string, table, date, ipairs, pairs, select, tostring, strsplit, tonumber, collectgarbage = format, string, table, date, ipairs, pairs, select, tostring, strsplit, tonumber, collectgarbage
+local format, string, table, date, ipairs, pairs, select, tostring, strsplit, tonumber = format, string, table, date, ipairs, pairs, select, tostring, strsplit, tonumber
 local max, mod, strlenutf8, floor, print, assert, loadstring, type, tinsert = max, mod, strlenutf8, floor, print, assert, loadstring, type, tinsert
 local GetNumMacros, GetMacroInfo, EditMacro, DeleteMacro, CreateMacro, GetMacroBody, PickupMacro = GetNumMacros, GetMacroInfo, EditMacro, DeleteMacro, CreateMacro, GetMacroBody, PickupMacro
 local IsPassiveSpell, GetItemSpell, IsModifiedClick, GetSpellBookItemName, GetBindingKey = IsPassiveSpell, GetItemSpell, IsModifiedClick, GetSpellBookItemName, GetBindingKey
@@ -44,9 +44,7 @@ MT.defaults = {
         confirmdelete = true,
         x = (UIParent:GetWidth() - 638) / 2,
         y = (UIParent:GetHeight() - 424) / 2,
-        height = 424,
-        dynamicicon = true, abilityicons = true, achicons = true,
-        invicons = true, itemicons = true, miscicons = true, spellicons = true,
+        height = 424, largepopup = false,
         fonts = {edfont = "Friz Quadrata TT", edsize = 10, errfont = "Friz Quadrata TT", errsize = 10,
             mfont = "Friz Quadrata TT", mifont = "Friz Quadrata TT", misize = 10},
     },
@@ -271,18 +269,8 @@ function MT:eventHandler(this, event, arg1, ...)
         if C_AddOns.IsAddOnLoaded("ElvUI") then MT:ApplyElvSkin() end
         MT.AC = MT.LS("AceComm-3.0")
         MT.AC:RegisterComm("MacroToolkit", function(...) MT:ReceiveMacro(...) end)
-
-        if MacroToolkit.db.profile.useiconlib == true then
-            --Try loading the data addon
-            loaded, reason = C_AddOns.LoadAddOn("MacroToolkitIcons")
-
-            if not loaded then
-                --load failed
-                MacroToolkit.usingiconlib = nil
-            else
-                MacroToolkit.usingiconlib = true
-            end
-        end
+        -- the icon data (MacroToolkitIcons) loads when the icon popup first opens, see iconsearch.lua
+        MT:StartIconSearchWarmUp()
     end
 end
 
@@ -1108,8 +1096,9 @@ function MT:SaveMacro()
         MTF.textChanged = nil
     end
 end
-
-local function getMacroIcon(texture) for i, t in ipairs(MT.MACRO_ICON_FILENAMES) do if string.upper(t) == texture then return i end end end
+-- the icon popup's New and Change buttons call it right before opening the popup
+local NumyFunctionProfiler = _G.NumyFunctionProfiler
+if NumyFunctionProfiler then NumyFunctionProfiler:WrapInPlace("MacroToolkit", "MT", MT, "SaveMacro") end
 
 function MT:GetBackupName()
     local tab = PanelTemplates_GetSelectedTab(MTF)
@@ -1138,7 +1127,6 @@ function MT:BackupMacros(backupname)
         start = 1001
         finish = 1000 + MT:CountExtra()
     end
-    MT:RefreshPlayerSpellIconInfo()
     for m = start, finish do
         if start > 1000 then
             local em = MT.db.global.extra[tostring(m)]
@@ -1162,8 +1150,6 @@ function MT:BackupMacros(backupname)
     table.insert(MT.db[var].backups, macros)
     MT:SetLastBackupDate()
     MT:GetLastBackupDate()
-    MT.MACRO_ICON_FILENAMES = nil
-    collectgarbage()
 end
 
 function MT:SetLastBackupDate()

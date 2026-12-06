@@ -47,14 +47,20 @@ local ICON_HEIGHT = 36
 local ICON_SPACING = 4	-- Minimum spacing between icons
 local ICON_PADDING = 4	-- Padding around the icon display
 local INITIATE_SEARCH_DELAY = 0.3	-- The delay between pressing a key and the start of the search
-local SCAN_TICK = 0.1				-- The interval between each search "tick"
-local SCAN_PER_TICK = 1000			-- How many icons to scan per tick?
+local SCAN_MS_PER_FRAME = 3		-- How long a search scans each frame
+-- Macro Toolkit: icons of this section (kind "SearchResult") always match, and a search with resultsOnly set scans only them
+local RESULTS_SECTION = "SearchResults"
+local RESULT_KIND = "SearchResult"
 
 local initialized = false
 local MACRO_ICON_FILENAMES = { }
 local ITEM_ICON_FILENAMES = { }
 
 local keywordLibrary = nil			-- The currently loaded keyword library
+local keywordsLoadedFor = { }		-- addon names LoadKeywords has run for ("" for none)
+-- Macro Toolkit: each icon's name in lower case, by its texture (file ID or name), so a search doesn't lower-case every
+-- name again; filled with the names table in lowerTexturesFor (MacroToolkit.TextureNames, or nil without it)
+local lowerTextures, lowerTexturesFor = { }, nil
 
 -- List of prepositions that aren't re-capitalized when displaying keyword data.  Not all prepositions; just the ones that stand out.
 local PREPS = { a = true, an = true, ["and"] = true, by = true, de = true, from = true, ["in"] = true, of = true, on = true, the = true, to = true, ["vs."] = true }
@@ -163,19 +169,16 @@ end
 
 -- Creates and returns a new icon selector window.
 function lib:CreateIconSelectorWindow(name, parent, options)
-	Helpers.InitialInit()
 	return IconSelectorWindow:Create(name, parent, options)
 end
 
 -- Creates and returns a new icon selector frame (i.e., no window, search box, or buttons).
 function lib:CreateIconSelectorFrame(name, parent, options)
-	Helpers.InitialInit()
 	return IconSelectorFrame:Create(name, parent, options)
 end
 
 -- Creates and returns a new search object.
 function lib:CreateSearch(options)
-	Helpers.InitialInit()
 	return SearchObject:Create(options)
 end
 
@@ -203,6 +206,10 @@ end
 -- You don't necessarily need to do this manually - it will automatically be done when an icon window / icon frame /
 -- search object is first used, assuming a keywordAddonName field is specified in options.
 function lib:LoadKeywords(addonName)
+	-- Macro Toolkit: once per addon name; what's installed doesn't change until a reload
+	local key = addonName or ""
+	if keywordsLoadedFor[key] then return end
+	keywordsLoadedFor[key] = true
 
 	-- Get the revision # of the specified addon (if it's enabled and loadable).
 	local addonRevision = nil
@@ -240,6 +247,28 @@ function lib:LoadKeywords(addonName)
 	if source then
 		lib:Debug("Loaded keyword library revision:", keywordLibrary and keywordLibrary:GetRevision(), "source:", source)
 	end
+end
+
+-- Macro Toolkit: the names the scan matches against; the cache is emptied when they change
+local function getTextureNames()
+	local names = MacroToolkit.usingiconlib and MacroToolkit.TextureNames or nil
+	if names ~= lowerTexturesFor then
+		wipe(lowerTextures)
+		lowerTexturesFor = names
+	end
+	return names
+end
+
+-- Macro Toolkit: the texture's name in lower case (MacroToolkit's name for a file ID, else the texture itself), as
+-- searches match it; cached, so sorting the icons into groups also readies them for the first search
+function lib:GetLowerTextureName(texture)
+	local names = getTextureNames()
+	local lower = lowerTextures[texture]
+	if not lower then
+		lower = strlower(names and names[texture] or texture)
+		lowerTextures[texture] = lower
+	end
+	return lower
 end
 
 -- Looks up keywords for the given icon.  Returns nil if no keywords exist, or the keyword library has not been loaded
@@ -531,9 +560,9 @@ function IconSelectorFrame:Create(name, parent, options)
 	self.search.owner = self
 	self.search:SetScript("OnSearchStarted", self.private_OnSearchStarted)
 	self.search:SetScript("OnSearchResultAdded", self.private_OnSearchResultAdded)
+	self.search:SetScript("OnSearchRangeAdded", self.private_OnSearchRangeAdded)
 	self.search:SetScript("OnSearchComplete", self.private_OnSearchComplete)
 	self.search:SetScript("OnSearchTick", self.private_OnSearchTick)
-	self.search:SetScript("OnIconScanned", self.private_OnIconScanned)
 
 	-- Set the visibility of all sections
 	for sectionName, _ in pairs(options.sections) do
@@ -554,12 +583,41 @@ function IconSelectorFrame.private_OnSearchStarted(search)
 	wipe(self.searchResults)
 	self.updateNeeded = true
 	self.resetScroll = true
+
+	-- Macro Toolkit: look the initial selection up rather than wait for the scan to pass it, and scroll to it once
+	-- it's among the results
+	self.scrollToID, self.scrollToResult = nil, nil
+	if self.initialSelection then
+		local globalID = search:FindTexture(self.initialSelection)
+		self.initialSelection = nil
+		if globalID then
+			self:SetSelectedIcon(globalID)
+			self.scrollToID = globalID
+		end
+	end
 end
 
 -- Called each time a search result is found.
 function IconSelectorFrame.private_OnSearchResultAdded(search, texture, globalID, localID, kind)
 	local self = search.owner
-	tinsert(self.searchResults, globalID)
+	local results = self.searchResults
+	local n = #results + 1
+	results[n] = globalID
+	if globalID == self.scrollToID then self.scrollToResult = n end
+	self.updateNeeded = true
+end
+
+-- Called for a run of global IDs that are all results (a search without a filter).
+function IconSelectorFrame.private_OnSearchRangeAdded(search, first, last)
+	local self = search.owner
+	local results = self.searchResults
+	local n = #results
+	local scrollToID = self.scrollToID
+	if scrollToID and scrollToID >= first and scrollToID <= last then self.scrollToResult = n + scrollToID - first + 1 end
+	for globalID = first, last do
+		n = n + 1
+		results[n] = globalID
+	end
 	self.updateNeeded = true
 end
 
@@ -568,6 +626,7 @@ function IconSelectorFrame.private_OnSearchComplete(search)
 	local self = search.owner
 	lib:Debug("Found " .. #self.searchResults .. " results")
 	self.initialSelection = nil	-- (if we didn't find the initial selection first time, we're not going to find it next time)
+	self.scrollToID = nil
 end
 
 -- Called after each search tick.
@@ -578,45 +637,50 @@ function IconSelectorFrame.private_OnSearchTick(search)
 	if self.updateNeeded then
 		self.updateNeeded = false
 
+		local scrollToResult = self.scrollToResult
+
+		-- Macro Toolkit: center the initial selection's row, like the default UI's icon selectors
+		if scrollToResult then
+			self.scrollToID, self.scrollToResult = nil, nil
+			self.resetScroll = false
+			self.fauxResults = 0
+			self:private_UpdateScrollBar()
+			local lines = ceil(#self.searchResults / self.iconsX)
+			local row = ceil(scrollToResult / self.iconsX) - 1
+			local offset = min(max(row - floor((self.iconsY - 1) / 2), 0), max(lines - self.iconsY, 0))
+			local scrollBar = FauxScrollFrame_GetChildFrames(self.scrollFrame)
+			scrollBar:SetValue(offset * (ICON_HEIGHT + ICON_SPACING))
+			FauxScrollFrame_SetOffset(self.scrollFrame, offset)
+			self:private_UpdateScrollFrame()
+
 		-- To reduce flashing, scroll to top JUST before calling private_UpdateScrollFrame() on the first search tick.
-		if self.resetScroll then
+		elseif self.resetScroll then
 			self.resetScroll = false
 			self.fauxResults = 0
 			FauxScrollFrame_Update(self.scrollFrame, 1, 1, 1)	-- (scroll to top)
-		end
-
-		self:private_UpdateScrollFrame()
-	end
-end
-
--- Called as each icon is passed in the search.
-function IconSelectorFrame.private_OnIconScanned(search, texture, globalID, localID, kind)
-	local self = search.owner
-
-	if self.initialSelection then
-
-		assert(self.selectedID == nil)	-- (user selection should have cleared the initial selection)
-
-		-- If we find the texture we're looking for...
-		if texture and strupper(texture) == strupper(self.initialSelection) then
-
-			-- Set the selection.
-			lib:Debug("Found selected texture at global index", globalID)
-			self:SetSelectedIcon(globalID)
-
-			assert(self.initialSelection == nil)	-- (should have been cleared by SetSelectedIcon)
+			self:private_UpdateScrollFrame()
+		-- Macro Toolkit: once the results fill the icons shown, more results only grow the scroll bar's range
+		elseif (self.drawnResults or 0) < self.scrollOffset * self.iconsX - self.fauxResults + self.iconsX * self.iconsY then
+			self:private_UpdateScrollFrame()
+		else
+			self:private_UpdateScrollBar()
 		end
 	end
 end
 
--- Updates the scroll frame and refreshes the main display based on current parameters.
-function IconSelectorFrame:private_UpdateScrollFrame()
+-- Updates the scroll bar's range for the number of results.
+function IconSelectorFrame:private_UpdateScrollBar()
 	local maxLines = ceil((self.fauxResults + #self.searchResults) / self.iconsX)
 	local displayedLines = self.iconsY
 	local lineHeight = ICON_HEIGHT + ICON_SPACING
 	FauxScrollFrame_Update(self.scrollFrame, maxLines, displayedLines, lineHeight)
 
 	self.scrollOffset = FauxScrollFrame_GetOffset(self.scrollFrame)
+end
+
+-- Updates the scroll frame and refreshes the main display based on current parameters.
+function IconSelectorFrame:private_UpdateScrollFrame()
+	self:private_UpdateScrollBar()
 
 	-- Update the icon display to match the new scroll offset
 	self:private_UpdateIcons()
@@ -673,6 +737,8 @@ function IconSelectorFrame:SetScript(scriptType, handler)
 		self.OnButtonUpdated = handler
 	elseif scriptType == "BeforeShow" then			-- Called just before the window is shown - useful for replacing icon sections, etc.
 		self.BeforeShow = handler
+	elseif scriptType == "OnIconTooltip" then		-- Fills an icon's tooltip instead of the default lines.  Parameters: (frame, tooltip, texture)
+		self.OnIconTooltip = handler
 	else
 		return self.superType.SetScript(self, scriptType, handler)
 	end
@@ -696,10 +762,13 @@ function IconSelectorFrame:ReplaceSection(sectionName, section)
 	self.search:ReplaceSection(sectionName, section)
 end
 
--- Shows or hides the icon section with the given name.
+-- Shows or hides the icon section with the given name.  Macro Toolkit: restarts the search only when that changes
+-- what a shown frame lists; a hidden frame restarts it when shown.
 function IconSelectorFrame:SetSectionVisibility(sectionName, visible)
-	self.search:ExcludeSection(sectionName, not visible)
-	self.search:RestartSearch()
+	local exclude = not visible
+	if (self.search:IsSectionExcluded(sectionName) or false) == exclude then return end
+	self.search:ExcludeSection(sectionName, exclude)
+	if self:IsVisible() then self.search:RestartSearch() end
 end
 
 -- Returns true if the icon section with the given name is visible, or false otherwise.
@@ -761,7 +830,11 @@ function IconSelectorFrame.private_OnInternalFrameSizeChanged(internalFrame, wid
 				end)
 
 				button:SetScript("OnEnter", function(button, motion)
-					if button.texture then
+					if button.texture and self.OnIconTooltip then
+						GameTooltip:SetOwner(button, "ANCHOR_TOPRIGHT")
+						self:OnIconTooltip(GameTooltip, button.texture)
+						GameTooltip:Show()
+					elseif button.texture then
 						local tex = button.texture
 						if MacroToolkit.usingiconlib then
 							if type(button.texture) == "number" then
@@ -874,6 +947,7 @@ function IconSelectorFrame:private_UpdateIcons()
 	if self:IsShown() then
 		local firstIcon = 1 + self.scrollOffset * self.iconsX - self.fauxResults
 		local last = self.iconsX * self.iconsY
+		self.drawnResults = #self.searchResults
 
 		if self.selectedButton then
 			self.selectedButton.SelectedTexture:Hide()
@@ -936,8 +1010,8 @@ end
 -- ========================================================================================
 -- HELPER FUNCTIONS
 
--- To prevent slow loading time, don't have WoW traverse the icons directory until an
--- icon selector is actually created.
+-- Only for the "MacroIcons" and "ItemIcons" default sections and the icon counts: the two
+-- calls take tens of ms, and a selector with its own sections doesn't need them.
 function Helpers.InitialInit()
 	if not initialized then
 		initialized = true
@@ -1045,8 +1119,10 @@ function Helpers.CreateDefaultSection(name)
 	if name == "DynamicIcon" then
 		return { count = 1, GetIconInfo = function(index) return index, "Dynamic", "INV_Misc_QuestionMark" end }
 	elseif name == "MacroIcons" then
+		Helpers.InitialInit()
 		return { count = #MACRO_ICON_FILENAMES, GetIconInfo = function(index) return index, "Macro", MACRO_ICON_FILENAMES[index] end }
 	elseif name == "ItemIcons" then
+		Helpers.InitialInit()
 		return { count = #ITEM_ICON_FILENAMES, GetIconInfo = function(index) return index, "Item", ITEM_ICON_FILENAMES[index] end }
 	end
 end
@@ -1076,6 +1152,8 @@ function SearchObject:SetScript(script, callback)
 		self.OnSearchStarted = callback
 	elseif script == "OnSearchResultAdded" then		-- Called for each search result found.  Parameters: (search, texture, globalID, localID, kind)
 		self.OnSearchResultAdded = callback
+	elseif script == "OnSearchRangeAdded" then		-- Called instead of OnSearchResultAdded for a run of results when nothing filters them.  Parameters: (search, firstGlobalID, lastGlobalID)
+		self.OnSearchRangeAdded = callback
 	elseif script == "OnSearchComplete" then		-- Called when the search is completed.  Parameters: (search)
 		self.OnSearchComplete = callback
 	elseif script == "OnIconScanned" then			-- Called for each icon scanned.  Parameters: (search, texture, globalID, localID, kind)
@@ -1129,44 +1207,18 @@ function SearchObject:private_OnInitiateSearchTimerElapsed()
 	self:RestartSearch()
 end
 
--- Restarts the search.
+-- Restarts the search.  Macro Toolkit: the search starts on the next frame, so the many restarts of one open (the
+-- selection, each section's visibility, OnShow) start it once.
 function SearchObject:RestartSearch()
-
-	if self.BeforeSearchStarted then self.BeforeSearchStarted(self) end
-
-	-- Load / reload the keyword library.
-	-- (if keywordAddonName isn't specified, the default will be loaded)
-	lib:LoadKeywords(self.options.keywordAddonName)
-
 	-- Cancel any pending restart; we don't want to start twice.
 	if self.initiateSearchTimer then
 		lib:CancelTimer(self.initiateSearchTimer)
 		self.initiateSearchTimer = nil
 	end
 
-	-- Parse the search parameter
-	if self.searchParameter then
-		local tmp = self:private_FixSearchParameter(self.searchParameter)
-		local parts = { strsplit(";", tmp) }
-		for i = 1, #parts do
-			local tmp = strtrim(parts[i])
-			parts[i] = { }
-			for v in gmatch(tmp, "[^ ,]+") do
-				tinsert(parts[i], v)
-			end
-		end
-		self.parsedParameter = parts
-	else
-		self.parsedParameter = nil
-	end
-
-	-- Start at the icon with global ID of 1
-	self.searchIndex = 0
-
-	if self.OnSearchStarted then self.OnSearchStarted(self) end
-
-	if not self.searchTimer then
-		self.searchTimer = lib:ScheduleRepeatingTimer(self.private_OnSearchTick, SCAN_TICK, self)
+	self.restartPending = true
+	if not self.searchTicker then
+		self.searchTicker = C_Timer.NewTicker(0, function() self:private_OnSearchTick() end)
 	end
 end
 
@@ -1180,40 +1232,195 @@ function SearchObject:Stop()
 	end
 
 	-- Cancel any occurring search.
-	if self.searchTimer then
-		lib:CancelTimer(self.searchTimer)
-		self.searchTimer = nil			-- (timer handles are invalid once canceled)
+	if self.searchTicker then
+		self.searchTicker:Cancel()
+		self.searchTicker = nil
+	end
+	self.restartPending = nil
+end
+
+-- Parses the search parameter into OR groups of AND terms ({text, negate, plain}).  Returns nil when every icon
+-- matches: no parameter, or an empty group (as in "fire;").
+function SearchObject:private_ParseTerms()
+	if not self.searchParameter then return nil end
+	local groups = { }
+	for _, part in ipairs({ strsplit(";", self:private_FixSearchParameter(self.searchParameter)) }) do
+		local group = { }
+		for text in gmatch(strtrim(part), "[^ ,]+") do
+			local negate, plain = false, true
+			while strsub(text, 1, 1) == "!" do	-- ! indicates negation of this term
+				text = strsub(text, 2)
+				negate = not negate
+			end
+			if strsub(text, 1, 1) == "=" then	-- = indicates pattern matching for this term
+				text = strsub(text, 2)
+				plain = false
+			end
+			tinsert(group, { text = text, negate = negate, plain = plain })
+		end
+		if #group == 0 then return nil end
+		tinsert(groups, group)
+	end
+	return groups
+end
+
+-- Starts the search: the sections to go through, the selection, and when nothing filters them, all their icons at once.
+-- Returns true when the search is already complete.
+function SearchObject:private_Start()
+	self.restartPending = nil
+	if self.BeforeSearchStarted then self.BeforeSearchStarted(self) end
+
+	-- Load / reload the keyword library.
+	-- (if keywordAddonName isn't specified, the default will be loaded)
+	lib:LoadKeywords(self.options.keywordAddonName)
+
+	self.terms = self:private_ParseTerms()
+	-- one plain word, the usual search: the scan matches it inline rather than call private_Matches for every icon
+	local only = self.terms and #self.terms == 1 and #self.terms[1] == 1 and self.terms[1][1]
+	self.plainTerm = only and only.plain and not only.negate and only.text or nil
+	-- excludeTextures: icons a results section already lists, so the normal list doesn't show them again
+	self.exclude = self.excludeTextures and next(self.excludeTextures) and self.excludeTextures or nil
+
+	-- The sections that aren't skipped, with the global ID of their first icon
+	local plan, start = { }, 1
+	for _, sectionName in ipairs(self.sectionOrder) do
+		local section = self.sections[sectionName]
+		if section then
+			if section.count > 0 and not (self.shouldSkip[sectionName] or (self.resultsOnly and sectionName ~= RESULTS_SECTION)) then
+				tinsert(plan, { name = sectionName, section = section, start = start, count = section.count })
+			end
+			start = start + section.count
+		end
+	end
+	self.plan, self.planIndex, self.localIndex = plan, 1, 0
+
+	if self.OnSearchStarted then self.OnSearchStarted(self) end
+
+	-- Nothing to filter: every icon is a result.  Sections are dense, except the results section, which ends at its
+	-- first empty slot.
+	if self.terms or self.exclude or self.OnIconScanned then return false end
+	for _, entry in ipairs(plan) do
+		local count = entry.count
+		if entry.name == RESULTS_SECTION then
+			for i = 1, count do
+				if not select(3, entry.section.GetIconInfo(i)) then count = i - 1; break end
+			end
+		end
+		if count > 0 then
+			if self.OnSearchRangeAdded then
+				self:OnSearchRangeAdded(entry.start, entry.start + count - 1)
+			elseif self.OnSearchResultAdded then
+				for i = 1, count do
+					local id, kind, texture = entry.section.GetIconInfo(i)
+					self:OnSearchResultAdded(texture, entry.start + i - 1, id, kind)
+				end
+			end
+		end
+	end
+	return true
+end
+
+-- Returns the global ID of the first icon with the given texture (a file ID or name, case ignored) in the sections
+-- the search goes through, or nil.  Sections can provide IndexOf(fileID, upperName) to look it up faster.
+function SearchObject:FindTexture(target)
+	if not target or not self.plan then return nil end
+	local fileID, upper = tonumber(target), strupper(tostring(target))
+	for _, entry in ipairs(self.plan) do
+		local section, index = entry.section, nil
+		if section.IndexOf then
+			index = section.IndexOf(fileID, upper)
+		else
+			for i = 1, entry.count do
+				local _, _, texture = section.GetIconInfo(i)
+				if texture and (texture == fileID or strupper(texture) == upper) then index = i; break end
+			end
+		end
+		if index then return entry.start + index - 1 end
 	end
 end
 
--- Called on every tick of a search.
+-- Called every frame while a search runs: scans for SCAN_MS_PER_FRAME.
 function SearchObject:private_OnSearchTick()
-	for entriesScanned = 0,SCAN_PER_TICK do
-		self.searchIndex = self.searchIndex + 1
-		self.searchIndex = self:private_Skip(self.searchIndex)
+	-- a hidden frame shows nothing; its OnShow restarts the search
+	if self.owner and not self.owner:IsVisible() then
+		self:Stop()
+		return
+	end
 
-		-- Is the search complete?
-		if not self.searchIndex then
-			lib:CancelTimer(self.searchTimer)
-			self.searchTimer = nil  -- timer handles are invalid once canceled
-			if self.OnSearchComplete then self:OnSearchComplete() end
-			break
-		end
+	local complete = false
+	if self.restartPending then complete = self:private_Start() end
 
-		local id, kind, texture = self:GetIconInfo(self.searchIndex)
-		if MacroToolkit.SpellCheck ~= true then
-			if type(texture) == "number" and MacroToolkit.usingiconlib then
-				if MacroToolkit.TextureNames[texture] then texture = MacroToolkit.TextureNames[texture] end
+	if not complete then
+		local deadline = debugprofilestop() + SCAN_MS_PER_FRAME
+		local plan, terms, exclude = self.plan, self.terms, self.exclude
+		local names = getTextureNames()
+		local keywords = keywordLibrary
+		-- keywords need private_Matches, which also searches them
+		local plainTerm = not keywords and self.plainTerm
+		local onAdded, onScanned = self.OnSearchResultAdded, self.OnIconScanned
+		local planIndex, localIndex = self.planIndex, self.localIndex
+		local entry = plan[planIndex]
+		-- Macro Toolkit: a section that lists its textures and kind is read directly, without a GetIconInfo call per icon
+		local textures, sectionKind = entry and entry.section.textures, entry and entry.section.kind
+		local scanned = 0
+		while true do
+			if not entry then
+				complete = true
+				break
+			end
+			localIndex = localIndex + 1
+			if localIndex > entry.count then
+				planIndex, localIndex = planIndex + 1, 0
+				entry = plan[planIndex]
+				textures, sectionKind = entry and entry.section.textures, entry and entry.section.kind
+			else
+				local globalID = entry.start + localIndex - 1
+				local id, kind, rawTexture
+				if textures then
+					id, kind, rawTexture = localIndex, sectionKind, textures[localIndex]
+				else
+					id, kind, rawTexture = entry.section.GetIconInfo(localIndex)
+				end
+				-- the raw fileID, so a selection by texture still finds the icon when it is matched by name
+				if onScanned then onScanned(self, rawTexture, globalID, id, kind) end
+
+				local matched
+				if rawTexture then
+					if kind == RESULT_KIND or not terms then
+						matched = true
+					else
+						local lower = lowerTextures[rawTexture]
+						if not lower then
+							lower = strlower(names and names[rawTexture] or rawTexture)
+							lowerTextures[rawTexture] = lower
+						end
+						if plainTerm then
+							matched = strfind(lower, plainTerm, 1, true)
+						else
+							matched = self:private_Matches(lower, keywords and keywords:GetKeywords(names and names[rawTexture] or rawTexture))
+						end
+					end
+					-- icons a results section already lists; checked only for the icons that match, which are few
+					if matched and kind ~= RESULT_KIND and exclude and exclude[tonumber(rawTexture) or rawTexture] then
+						matched = nil
+					end
+				end
+				-- the name (or the raw texture without one) only for the icons added
+				if matched and onAdded then onAdded(self, names and names[rawTexture] or rawTexture, globalID, id, kind) end
+
+				scanned = scanned + 1
+				if scanned % 64 == 0 and debugprofilestop() > deadline then break end
 			end
 		end
-		if self.OnIconScanned then self:OnIconScanned(texture, self.searchIndex, id, kind) end
+		self.planIndex, self.localIndex = planIndex, localIndex
+	end
 
-		if texture then
-			local keywordString = lib:LookupKeywords(texture)
-			if self:private_Matches(texture, keywordString, self.parsedParameter) then
-				if self.OnSearchResultAdded then self:OnSearchResultAdded(texture, self.searchIndex, id, kind) end
-			end
+	if complete then
+		if self.searchTicker then
+			self.searchTicker:Cancel()
+			self.searchTicker = nil
 		end
+		if self.OnSearchComplete then self:OnSearchComplete() end
 	end
 
 	-- Notify that a search tick has occurred.
@@ -1233,7 +1440,7 @@ function SearchObject:private_Skip(id)
 		local section = self.sections[sectionName]
 		if section then
 			if id >= 1 and id <= section.count then
-				if self.shouldSkip[sectionName] then
+				if self.shouldSkip[sectionName] or (self.resultsOnly and sectionName ~= RESULTS_SECTION) then
 					id = section.count + 1
 				else
 					return sectionStart + (id - 1)
@@ -1314,43 +1521,50 @@ function SearchObject:private_FixSearchParameter(parameter)
 	return parameter
 end
 
--- Returns true if the given texture / keywords matches the search parameter
-function SearchObject:private_Matches(texture, keywords, parameter)
-	if not parameter then return true end
-	texture = strlower(texture)
+-- Returns true if the given lowercase texture name / keywords match the parsed search terms (see private_ParseTerms)
+function SearchObject:private_Matches(texture, keywords)
+	local terms = self.terms
+	if not terms then return true end
 	keywords = keywords and strlower(keywords)
-	for i = 1, #parameter do		-- OR parameters
-		local p_i = parameter[i]
+	for i = 1, #terms do		-- OR groups
+		local group = terms[i]
 		local termFailed = false
 
-		for j = 1, #p_i do			-- AND parameters
-			local s = p_i[j]
-			if #s > 0 then
-				local xor = 0
-				local plainText = true
-
-				while strsub(s, 1, 1) == "!" do	-- ! indicates negation of this term
-					s = strsub(s, 2)
-					xor = bit.bxor(xor, 1)
-				end
-
-				if strsub(s, 1, 1) == "=" then	-- = indicates pattern matching for this term
-					s = strsub(s, 2)
-					plainText = false
-				end
-
-				local ok1, result1 = pcall(strfind, texture, s, 1, plainText)
-				local result2 = false
-				if keywords then result2 = select(2, pcall(strfind, keywords, s, 1, plainText)) end
-				if not ok1 or bit.bxor((result1 or result2) and 1 or 0, xor) == 0 then
+		for j = 1, #group do	-- AND terms
+			local term = group[j]
+			local text, found = term.text, nil
+			if term.plain then
+				found = strfind(texture, text, 1, true) or (keywords and strfind(keywords, text, 1, true))
+			else
+				-- a pattern can be malformed; then the term fails
+				local ok, result = pcall(strfind, texture, text)
+				if not ok then
 					termFailed = true
 					break
 				end
+				found = result or (keywords and select(2, pcall(strfind, keywords, text)))
+			end
+			if (found and true or false) == term.negate then
+				termFailed = true
+				break
 			end
 		end
 
 		if not termFailed then
 			return true
+		end
+	end
+	return false
+end
+
+-- Returns the first and last global index of the given section, or nil if there is no such section.
+function SearchObject:GetSectionRange(sectionName)
+	local first = 1
+	for _, name in ipairs(self.sectionOrder) do
+		local section = self.sections[name]
+		if section then
+			if name == sectionName then return first, first + section.count - 1 end
+			first = first + section.count
 		end
 	end
 end
@@ -1374,4 +1588,23 @@ function SearchObject:GetIconInfo(id)
 	end
 
 	return nil
+end
+
+local NumyFunctionProfiler = _G.NumyFunctionProfiler
+if NumyFunctionProfiler then
+	-- OnSearchResultAdded runs for every icon a search finds, so its wrapper adds to the scan tick's own time
+	for _, name in ipairs({"LoadKeywords", "LookupKeywords"}) do
+		NumyFunctionProfiler:WrapInPlace("MacroToolkit", "AIS", lib, name)
+	end
+	-- before any frame or search is created, so the mixed-in methods and the timer callbacks are the wrapped ones
+	for _, name in ipairs({"Create", "private_OnSearchTick", "private_UpdateScrollFrame", "private_UpdateIcons", "SetSelectionByName",
+		"SetSectionVisibility", "private_OnInternalFrameSizeChanged", "private_OnIconsFrameSizeChanged", "private_OnSearchStarted",
+		"private_OnSearchResultAdded", "private_OnSearchRangeAdded", "private_OnSearchComplete", "private_UpdateScrollBar"}) do
+		NumyFunctionProfiler:WrapInPlace("MacroToolkit", "IconSelectorFrame", IconSelectorFrame, name)
+	end
+	for _, name in ipairs({"RestartSearch", "private_Start", "private_OnSearchTick", "SetSearchParameter",
+		-- "private_Matches", -- runs for every scanned icon, so its wrapper inflates the scan tick's time
+		"FindTexture", "GetIconInfo"}) do
+		NumyFunctionProfiler:WrapInPlace("MacroToolkit", "SearchObject", SearchObject, name)
+	end
 end

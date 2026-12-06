@@ -9,9 +9,7 @@ L["%s is trying to send you a macro. Accept?"] = "%s is trying to send you a mac
 --Translation missing
 L["(experimental)"] = "(experimental)"
 --Translation missing
-L["Ability icons"] = "Ability icons"
 --Translation missing
-L["Achievement icons"] = "Achievement icons"
 L["Additional conditions"] = "\233\153\132\229\138\160\230\162\157\228\187\182"
 L["alt"] = true
 L["Are you sure? This operation cannot be undone."] = "\228\189\160\231\162\186\229\174\154\229\151\142\239\188\159 \230\173\164\230\147\141\228\189\156\228\184\141\229\143\175\230\146\164\230\182\136\227\128\130"
@@ -49,7 +47,6 @@ L["Comments"] = "Comments"
 L["Condition Builder"] = "\230\162\157\228\187\182\229\187\186\230\167\139\229\153\168"
 L["Conditions"] = "\230\162\157\228\187\182"
 --Translation missing
-L["Control which icons are available to pick for macros"] = "Control which icons are available to pick for macros"
 --Translation missing
 L["Copy an extended macro from another character"] = "Copy an extended macro from another character"
 --Translation missing
@@ -132,7 +129,6 @@ L["help"] = "friendly"
 --Translation missing
 L["Hide 'Macro shortened by n characters' popup"] = "Hide 'Macro shortened by n characters' popup"
 --Translation missing
-L["Icons"] = "Icons"
 --Translation missing
 L["indoors"] = "indoors"
 L["Insert slot"] = "\230\143\146\229\133\165\230\143\146\230\167\189"
@@ -142,9 +138,7 @@ L["Invalid command"] = "\231\132\161\230\149\136\231\154\132\229\145\189\228\187
 L["Invalid condition"] = "\231\132\161\230\149\136\231\154\132\230\162\157\228\187\182"
 L["Invalid target"] = "\231\132\161\230\149\136\231\154\132\231\155\174\230\168\153"
 --Translation missing
-L["Inventory icons"] = "Inventory icons"
 --Translation missing
-L["Item icons"] = "Item icons"
 --Translation missing
 L["Key bind only"] = "Key bind only"
 L["Last backup"] = "\228\184\138\230\172\161\229\130\153\228\187\189"
@@ -171,7 +165,6 @@ L["Make all character specific macros available to all characters"] = "Make all 
 L["Manage Backups"] = "\231\174\161\231\144\134\229\130\153\228\187\189"
 L["MiddleButton"] = "\230\187\145\233\188\160\228\184\173\233\141\181"
 --Translation missing
-L["Miscellaneous icons"] = "Miscellaneous icons"
 --Translation missing
 L["mod"] = "modifier key"
 --Translation missing
@@ -248,7 +241,6 @@ L["Profiles"] = "\232\168\173\229\174\154\230\170\148"
 --Translation missing
 L["pvptalent"] = "PVP talent"
 --Translation missing
-L["Question mark icon"] = "Question mark icon"
 --Translation missing
 L["raid"] = "in your raid group"
 L["Raid marker"] = "\229\156\152\233\154\138\230\168\153\232\168\152"
@@ -286,7 +278,6 @@ L["spec"] = "spec"
 --Translation missing
 L["specific Macro Toolkit user"] = "specific Macro Toolkit user"
 --Translation missing
-L["Spell icons"] = "Spell icons"
 --Translation missing
 L["Spell ID"] = "Spell ID"
 L["Status of target"] = "\231\155\174\230\168\153\231\139\128\230\133\139"

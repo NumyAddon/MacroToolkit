@@ -6,8 +6,6 @@ L["%d of %d characters used"] = "%d von %d Zeichen verwendet"
 L["%s is trying to send you a macro. Accept?"] = "%s versucht Dir ein Makro zuzusenden. Annehmen?"
 --Translation missing
 L["(experimental)"] = "(experimental)"
-L["Ability icons"] = "F\195\164higkeitssymbole"
-L["Achievement icons"] = "Erfolgssymbole"
 L["Additional conditions"] = "Zus\195\164tzliche Bedingungen"
 L["alt"] = "ALT"
 L["Are you sure? This operation cannot be undone."] = "Bist Du Dir sicher? Dieser Vorgang kann nicht r\195\188ckg\195\164ngig gemacht werden."
@@ -38,7 +36,6 @@ L["Comments"] = "Comments"
 L["Condition Builder"] = "Bedingung Erstellen"
 L["Conditions"] = "Bedingungen"
 --Translation missing
-L["Control which icons are available to pick for macros"] = "Control which icons are available to pick for macros"
 L["Copy an extended macro from another character"] = "Kopiere ein erweitertes Makro von einem anderen Charakter"
 L["Copy Macro"] = "Makro kopieren"
 L["ctrl"] = "STRG"
@@ -102,7 +99,6 @@ L["harm"] = "feindlich"
 L["help"] = "helfen"
 --Translation missing
 L["Hide 'Macro shortened by n characters' popup"] = "Hide 'Macro shortened by n characters' popup"
-L["Icons"] = "Symbole"
 --Translation missing
 L["indoors"] = "indoors"
 L["Insert slot"] = "Slot einf\195\188gen"
@@ -111,8 +107,6 @@ L["Invalid argument"] = "Ung\195\188ltiges Argument"
 L["Invalid command"] = "Ung\195\188ltiger Befehl"
 L["Invalid condition"] = "Ung\195\188ltige Bedingung"
 L["Invalid target"] = "Ung\195\188ltiges Ziel"
-L["Inventory icons"] = "Inventarsymbole"
-L["Item icons"] = "Gegenstandssymbole"
 --Translation missing
 L["Key bind only"] = "Key bind only"
 L["Last backup"] = "Letztes Backup"
@@ -135,7 +129,6 @@ L["Macro Toolkit slash commands"] = "Macro Toolkit Slash-Befehle"
 L["Make all character specific macros available to all characters"] = "Make all character specific macros available to all characters"
 L["Manage Backups"] = "Backups verwalten."
 L["MiddleButton"] = "Mittlere Maustaste"
-L["Miscellaneous icons"] = "Verschiedene Symbole"
 --Translation missing
 L["mod"] = "modifier key"
 --Translation missing
@@ -205,7 +198,6 @@ L["Print map coordinates"] = "Kartenkoordinaten ausgeben"
 L["Profiles"] = "Profile"
 --Translation missing
 L["pvptalent"] = "PVP talent"
-L["Question mark icon"] = "Fragezeichensymbol"
 --Translation missing
 L["raid"] = "in your raid group"
 L["Raid marker"] = "Raid Marker"
@@ -240,7 +232,6 @@ L["Size"] = "Gr\195\182\195\159e"
 L["spec"] = "spec"
 --Translation missing
 L["specific Macro Toolkit user"] = "specific Macro Toolkit user"
-L["Spell icons"] = "Zaubersymbole"
 --Translation missing
 L["Spell ID"] = "Spell ID"
 L["Status of target"] = "Status des Ziels"
