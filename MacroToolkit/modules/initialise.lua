@@ -11,6 +11,15 @@ MT.MAX_EXTRA_MACROS = 1000 -- I'd like to see you try to hit this limit :P
 local L = MT.L
 local format = format
 
+-- Icon fileID of the "?" icon. A macro that uses it shows whatever #showtooltip resolves to.
+MT.DYNAMIC_MACRO_ICON = 134400
+
+-- The icon the player picked for a macro. GetMacroInfo returns the icon shown right now,
+-- which for a "?" macro is the resolved spell or item icon and must not be saved back.
+function MT:GetPickedMacroIcon(index)
+    return index and C_Macro.GetSelectedMacroIcon(index)
+end
+
 MT.frame:RegisterEvent("ADDON_LOADED")
 MT.frame:RegisterEvent("PLAYER_LOGIN")
 MT.frame:SetScript("OnEvent", function(...) MT:eventHandler(...) end)
@@ -160,9 +169,9 @@ MT.optargs={
     [4]={"party","raid"},
 }
 
---add some globals to make things easier
-_G.SLASH_SHOW1="#show"
-_G.SLASH_SHOWTOOLTIP1="#showtooltip"
+-- Macro meta commands. Kept on MT, not written into Blizzard's SLASH_ globals.
+MT.SHOW_META = "#show"
+MT.SHOWTOOLTIP_META = "#showtooltip"
 
 MT.COMMAND_PARAM_REQUIRED = 1;
 MT.COMMAND_PARAM_OPTIONAL = 2;
