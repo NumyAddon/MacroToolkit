@@ -4,6 +4,10 @@ move-folders:
     MacroToolkit/MacroToolkit: MacroToolkit
     MacroToolkit/MacroToolkitIcons: MacroToolkitIcons
 
+plain-copy:
+    - MacroToolkit/data
+    - MacroToolkitIcons/data
+
 externals:
     MacroToolkit/libs/AceComm-3.0: https://repos.wowace.com/wow/ace3/trunk/AceComm-3.0
     MacroToolkit/libs/AceConfig-3.0: https://repos.wowace.com/wow/ace3/trunk/AceConfig-3.0
