@@ -24,6 +24,16 @@ local GetItemNameByID = C_Item and C_Item.GetItemNameByID or function() end
 local GetContainerNumSlots = C_Container and C_Container.GetContainerNumSlots or GetContainerNumSlots
 local GetContainerItemID = C_Container and C_Container.GetContainerItemID or GetContainerItemID
 local GetNumSpecializationsForClassID = C_SpecializationInfo and C_SpecializationInfo.GetNumSpecializationsForClassID or GetNumSpecializationsForClassID
+local GetAllClassIDs = C_SpecializationInfo and C_SpecializationInfo.GetAllClassIDs or function()
+    local classIDs = {}
+    for classID = 1, GetNumClasses() do
+        if GetClassInfo(classID) then
+            table.insert(classIDs, classID);
+        end
+    end
+
+    return classIDs;
+end
 
 -- FunctionProfiler (a dev tool) times the functions passed through profiled() when it is loaded
 local NumyFunctionProfiler = _G.NumyFunctionProfiler
@@ -233,7 +243,7 @@ end
 
 -- Talents of every class, hero talents included; LibTalentTree reads them from the client, so no data file is needed
 local function addAllTalentUses()
-    for classID = 1, GetNumClasses() do
+    for _, classID in ipairs(GetAllClassIDs()) do
         MT:ForEachTalentSpell(classID, addSpellUse)
         pause()
     end
@@ -241,8 +251,8 @@ end
 
 -- The key spells every spec shows on its choice screen
 local function addSpecDisplaySpellUses()
-    if not (C_SpecializationInfo and C_SpecializationInfo.GetSpellsDisplay and GetNumSpecializationsForClassID) then return end
-    for classID = 1, GetNumClasses() do
+    if not (C_SpecializationInfo and C_SpecializationInfo.GetSpellsDisplay) then return end
+    for _, classID in ipairs(GetAllClassIDs()) do
         for specIndex = 1, GetNumSpecializationsForClassID(classID) or 0 do
             local specID = GetSpecializationInfoForClassID(classID, specIndex)
             for _, spellID in ipairs(specID and C_SpecializationInfo.GetSpellsDisplay(specID) or {}) do addSpellUse(spellID) end
