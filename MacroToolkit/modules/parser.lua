@@ -539,6 +539,72 @@ local function removeConditional(line, pattern, conditionalPattern)
     return line
 end
 
+-- /run and /script lines hold Lua code, not macro options. ShortenMacro swaps their code for
+-- this placeholder while it shortens macro options, so those rewrites (stance -> form,
+-- button -> btn, spaces inside [ ], ...) can't change the code.
+local SCRIPT_PLACEHOLDER = "\001"
+
+-- Shorten the Lua code of a /run line. Strings ("...", '...' and [[...]]) are set aside
+-- first and put back at the end, so the text inside them is never changed.
+local function shortenScriptCode(code)
+    local strings, parts = {}, {}
+    local i, len = 1, string.len(code)
+    while i <= len do
+        local c, j = string.sub(code, i, i), nil
+        if c == "\"" or c == "'" then
+            j = i + 1
+            while j < len and string.sub(code, j, j) ~= c do
+                if string.sub(code, j, j) == "\\" then j = j + 1 end
+                j = j + 1
+            end
+        elseif string.sub(code, i, i + 1) == "[[" then
+            j = select(2, string.find(code, "]]", i + 2, true)) or len
+        end
+        if j then
+            strings[#strings + 1] = string.sub(code, i, j)
+            parts[#parts + 1] = format("\002%d\003", #strings)
+            i = j + 1
+        else
+            parts[#parts + 1] = c
+            i = i + 1
+        end
+    end
+    code = table.concat(parts)
+
+    -- like on other lines, // starts a comment, but not inside a string (e.g. a link)
+    local comment = string.find(code, "//", 1, true)
+    if comment then code = string.sub(code, 1, comment - 1) end
+    code = trim(string.gsub(code, "%s+", " "))
+    code = string.gsub(code, "%s*([%[%]=,;/])%s*", "%1")
+    code = string.gsub(code, ";$", "")
+    if not string.find(code, "DEFAULT_CHAT_FRAME:AddMessage%(.-,%s-[%d,]%)") then code = string.gsub(code, "DEFAULT_CHAT_FRAME:AddMessage", "print") end
+    code = string.gsub(code, "%s-([{}%(%)%-%+])", "%1")
+    code = string.gsub(code, "([{}%(%)%-%+])%s+", "%1")
+    code = string.gsub(code, "table%.getn", "#")
+    code = string.gsub(code, "%f[%w_]getn%f[^%w_]", "#")
+    code = string.gsub(code, "table.wipe", "wipe")
+    code = string.gsub(code, "string%.format", "format")
+    code = string.gsub(code, "string%.gsub", "gsub")
+    code = string.gsub(code, "string%.reverse", "strrev")
+    local rep = {"byte", "char", "find", "len", "lower", "match", "rep", "sub", "upper"}
+    for _, r in ipairs(rep) do
+        local bc1 = string.match(code, format("string%%.%s%%((.-%%))", r))
+        local bc2 = string.match(code, format("str%s%%((.-%%))", r))
+        local bc = bc1 and bc1 or bc2
+        local p1, p2
+        if bc then
+            p1 = string.match(bc, "(.-)[,%)]") or ""
+            if string.len(bc) ~= string.len(p1) + 1 then
+                local s = string.find(bc, ",")
+                p2 = string.sub(bc, s + 1)
+            end
+            code = string.gsub(code, format("%s%s%%(.-%%)", (bc2 and "str" or "string%."), r), format("%s:%s(%s", p1, r, p2 or ")"))
+        end
+    end
+
+    return (string.gsub(code, "\002(%d+)\003", function(n) return strings[tonumber(n)] end))
+end
+
 function MT:ShortenMacro(macrotext)
     if string.len(macrotext) == 0 then return end
     local olen = 0
@@ -550,6 +616,14 @@ function MT:ShortenMacro(macrotext)
     local lines = {strsplit("\n", macrotext)}
     for i, line in ipairs(lines) do
         --if i == 3 then print(l) return end
+        -- keep the code of /run and /script lines out of the comment and macro option rewrites
+        -- below; shortenScriptCode handles both for them
+        local scriptCode
+        local verb, code = string.match(line, format("^%%s*%s(%%S+)%%s+(%%S.*)$", escape(MT.slash)))
+        if verb and isScript(string.lower(verb)) then
+            scriptCode = shortenScriptCode(code)
+            line = format("%s%s %s", MT.slash, verb, SCRIPT_PLACEHOLDER)
+        end
         local s, e = string.find(line, format("%s%s", MT.slash, MT.slash))
         if s then
             if s == 1 then
@@ -646,31 +720,6 @@ function MT:ShortenMacro(macrotext)
             if command == string.sub(SHOW_META, 2) or command == string.sub(SHOWTOOLTIP_META, 2) then
                 if not shows then shows = parameters end
             elseif isCast(command) then if not firstc then firstc = parameters end
-            elseif isScript(command) then
-                if not string.find(line, "DEFAULT_CHAT_FRAME:AddMessage%(.-,%s-[%d,]%)") then line = string.gsub(line, "DEFAULT_CHAT_FRAME:AddMessage", "print") end
-                line = string.gsub(line, "%s-([{}%(%)%-%+])", "%1")
-                line = string.gsub(line, "([{}%(%)%-%+])%s+", "%1")
-                line = string.gsub(line, "table%.getn", "#")
-                line = string.gsub(line, "getn", "#")
-                line = string.gsub(line, "table.wipe", "wipe")
-                line = string.gsub(line, "string%.format", "format")
-                line = string.gsub(line, "string%.gsub", "gsub")
-                line = string.gsub(line, "string%.reverse", "strrev")
-                local rep = {"byte", "char", "find", "len", "lower", "match", "rep", "sub", "upper"}
-                for _, r in ipairs(rep) do
-                    local bc1 = string.match(line, format("string%%.%s%%((.-%%))", r))
-                    local bc2 = string.match(line, format("str%s%%((.-%%))", r))
-                    local bc = bc1 and bc1 or bc2
-                    local p1, p2
-                    if bc then
-                        p1 = string.match(bc, "(.-)[,%)]") or ""
-                        if string.len(bc) ~= string.len(p1) + 1 then
-                            s, e = string.find(bc, ",")
-                            p2 = string.sub(bc, s + 1)
-                        end
-                        line = string.gsub(line, format("%s%s%%(.-%%)", (bc2 and "str" or "string%."), r), format("%s:%s(%s", p1, r, p2 or ")"))
-                    end
-                end
             end
             local ss
             for c, d in pairs(MT.commands) do
@@ -686,17 +735,6 @@ function MT:ShortenMacro(macrotext)
                 end
             end
             macrotext = string.gsub(macrotext, ";$", "")
-            local srun, scon = MT:FindShortest("SLASH_SCRIPT"), MT:FindShortest("SLASH_CONSOLE")
-            if MT.db.profile.replacemt then
-                line = string.gsub(line, format("%s UIErrorsFrame:Clear%%(%%)", srun), format("%smtce", MT.slash))
-                line = string.gsub(line, format("%s UIErrorsFrame:RegisterEvent%%(\"UI_ERROR_MESSAGE\"%%)", srun), format("%smteo", MT.slash))
-                line = string.gsub(line, format("%s UIErrorsFrame:RegisterEvent%%('UI_ERROR_MESSAGE'%%)", srun), format("%smteo", MT.slash))
-                line = string.gsub(line, format("%s UIErrorsFrame:UnregisterEvent%%(\"UI_ERROR_MESSAGE\"%%)", srun), format("%smtex", MT.slash))
-                line = string.gsub(line, format("%s UIErrorsFrame:UnregisterEvent%%('UI_ERROR_MESSAGE'%%)", srun), format("%smtex", MT.slash))
-                line = string.gsub(line, format("%s Sound_EnableSFX 0", scon), format("%smtsx", MT.slash))
-                line = string.gsub(line, format("%s Sound_EnableSFX 1", scon), format("%smtso", MT.slash))
-                line = string.gsub(line, format("%s VehicleExit%%(%%)", srun), format("%smtev", MT.slash))
-            end
             -- cmd isn't supported, cause I really don't want to make this even more unreadable, just to support mac users
             line = string.gsub(line, "(mod:ctrl),mod:(.-),mod(.-)", "%1%2%3")
             line = string.gsub(line, "(mod:shift),mod:(.-),mod:(.-)", "%1%2%3")
@@ -719,6 +757,21 @@ function MT:ShortenMacro(macrotext)
             line = string.gsub(line, "mod:alt:", "mod:alt")
             line = string.gsub(line, "mod:ctrl:", "mod:ctrl")
             line = string.gsub(line, "mod:shift:", "mod:shift")
+            -- put the /run code back before the shortcuts below look for it
+            if scriptCode then
+                line = string.gsub(line, SCRIPT_PLACEHOLDER, function() return scriptCode end)
+            end
+            local srun, scon = MT:FindShortest("SLASH_SCRIPT"), MT:FindShortest("SLASH_CONSOLE")
+            if MT.db.profile.replacemt then
+                line = string.gsub(line, format("%s UIErrorsFrame:Clear%%(%%)", srun), format("%smtce", MT.slash))
+                line = string.gsub(line, format("%s UIErrorsFrame:RegisterEvent%%(\"UI_ERROR_MESSAGE\"%%)", srun), format("%smteo", MT.slash))
+                line = string.gsub(line, format("%s UIErrorsFrame:RegisterEvent%%('UI_ERROR_MESSAGE'%%)", srun), format("%smteo", MT.slash))
+                line = string.gsub(line, format("%s UIErrorsFrame:UnregisterEvent%%(\"UI_ERROR_MESSAGE\"%%)", srun), format("%smtex", MT.slash))
+                line = string.gsub(line, format("%s UIErrorsFrame:UnregisterEvent%%('UI_ERROR_MESSAGE'%%)", srun), format("%smtex", MT.slash))
+                line = string.gsub(line, format("%s Sound_EnableSFX 0", scon), format("%smtsx", MT.slash))
+                line = string.gsub(line, format("%s Sound_EnableSFX 1", scon), format("%smtso", MT.slash))
+                line = string.gsub(line, format("%s VehicleExit%%(%%)", srun), format("%smtev", MT.slash))
+            end
             --***
             table.insert(mout, line)
         end
