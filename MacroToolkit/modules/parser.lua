@@ -63,7 +63,16 @@ end
 -- keyed by SLASH_ prefix. Kept here instead of being written into Blizzard's SLASH_ globals.
 MT.slashAliases = {}
 
+local commandListBuilt
+local function ensureCommandList()
+    if not commandListBuilt then
+        MT:BuildCommandList()
+    end
+end
+MT.EnsureCommandList = ensureCommandList
+
 function MT:FindShortest(cglobal)
+    ensureCommandList()
     local shortest = string.rep("x", 99)
     local current
     for c = 1, 99 do
@@ -89,58 +98,81 @@ local function slashStrings(cglobal)
 end
 
 function MT:BuildCommandList()
-    local cglobal, command, shortest, digit, param, custom, dpos
-    for k, v in pairs(_G) do
-        if type(v) == "string" then
-            if string.sub(k, 1, 6) == "SLASH_" then
-                dpos = string.find(k, "%d+$") or 2
-                cglobal = string.sub(k, 1, dpos - 1)
-                if cglobal == "SLASH_CASTSEQUENCE" then table.insert(MT.clist.castsequence, string.sub(v, 2)) end
-                if cglobal == "SLASH_CAST" then table.insert(MT.clist.cast, string.sub(v, 2)) end
-                if cglobal == "SLASH_USE" then
-                    table.insert(MT.clist.cast, string.sub(v, 2))
-                end
-                if cglobal == "SLASH_SCRIPT" then table.insert(MT.clist.script, string.sub(v, 2)) end
-                if cglobal == "SLASH_CONSOLE" then table.insert(MT.clist.console, string.sub(v, 2)) end
-                if cglobal == "SLASH_TARGET" then table.insert(MT.clist.target, string.sub(v, 2)) end
-                if cglobal == "SLASH_CLICK" then table.insert(MT.clist.click, string.sub(v, 2)) end
-                if cglobal == "SLASH_STOPMACRO" then table.insert(MT.clist.stopmacro, string.sub(v, 2)) end
-            end
-        end
+    commandListBuilt = true
+    for _, list in pairs(MT.clist) do
+        wipe(list)
     end
     MT.slashAliases = {
         SLASH_CAST = slashStrings("SLASH_USE"),
         SLASH_CHAT_MODERATOR = slashStrings("SLASH_CHAT_MODERATE"),
         SLASH_CASTRANDOM = slashStrings("SLASH_USERANDOM"),
     }
+    local clistByGlobal = {
+        SLASH_CASTSEQUENCE = MT.clist.castsequence,
+        SLASH_CAST = MT.clist.cast,
+        SLASH_USE = MT.clist.cast,
+        SLASH_SCRIPT = MT.clist.script,
+        SLASH_CONSOLE = MT.clist.console,
+        SLASH_TARGET = MT.clist.target,
+        SLASH_CLICK = MT.clist.click,
+        SLASH_STOPMACRO = MT.clist.stopmacro,
+    }
+    local customCommands
+    if MT.db and MT.db.global and MT.db.global.custom then
+        for _, c in ipairs(MT.db.global.custom) do
+            if not customCommands then customCommands = {} end
+            customCommands[c.n] = 1
+        end
+    end
+    local shortestCache = {}
+    local function getShortest(cglobal)
+        local shortest = shortestCache[cglobal]
+        if not shortest then
+            shortest = string.sub(MT:FindShortest(cglobal), 2)
+            shortestCache[cglobal] = shortest
+        end
+        return shortest
+    end
+
+    local sub, find, byte = string.sub, string.find, string.byte
+    local tinsert = table.insert
+    local commands = MT.commands
+    local commandinfo = MT.commandinfo
+    local emoteinfo = MT.emoteinfo
+
     for k, v in pairs(_G) do
-        if type(v) == "string" then
-            if string.sub(k, 1, 6) == "SLASH_" then
-                if not string.find(k, "STOPWATCH_PARAM_") then
-                    digit = string.find(k, "%d+$")
-                    if not digit then digit = string.len(k) + 1 end
-                    cglobal = string.sub(k, 1, digit - 1)
-                    command = escape(string.sub(v, 2))
-                    custom = nil
-                    shortest = string.sub(MT:FindShortest(cglobal), 2)
-                    param = MT.commandinfo[string.sub(cglobal, 7)] or 0
-                    for _, c in ipairs(MT.db.global.custom) do if c.n == command then custom = 1 end end
-                    MT.commands[command] = {shortest, param, nil, custom}
-                end
-            elseif string.find(k, "EMOTE%d+_CMD") then
-                digit = string.find(k, "%d+$")
+        if type(v) == "string" and type(k) == "string" then
+            local b = byte(k, 1)
+            if b == 83 and sub(k, 1, 6) == "SLASH_" then
+                local digit = find(k, "%d+$")
+                local cglobal = digit and sub(k, 1, digit - 1) or k
                 if digit then
-                    cglobal = string.sub(k, 1, digit - 1)
-                    command = escape(string.sub(v, 2))
-                    shortest = string.sub(MT:FindShortest(cglobal), 2)
-                    param = MT.emoteinfo[tonumber(string.sub(string.find(cglobal, "%d+")))] or 0
-                    MT.commands[command] = {shortest, param, 1}
+                    local clist = clistByGlobal[cglobal]
+                    if clist then
+                        tinsert(clist, sub(v, 2))
+                    end
+                end
+                if not find(k, "STOPWATCH_PARAM_", 1, true) then
+                    local command = escape(sub(v, 2))
+                    local shortest = getShortest(cglobal)
+                    local param = commandinfo[sub(cglobal, 7)] or 0
+                    local custom = customCommands and customCommands[command] or nil
+                    commands[command] = {shortest, param, nil, custom}
+                end
+            elseif b == 69 and sub(k, 1, 5) == "EMOTE" and find(k, "^EMOTE%d+_CMD") then
+                local digit = find(k, "%d+$")
+                if digit then
+                    local cglobal = sub(k, 1, digit - 1)
+                    local command = escape(sub(v, 2))
+                    local shortest = getShortest(cglobal)
+                    local param = emoteinfo[tonumber(sub(find(cglobal, "%d+")))] or 0
+                    commands[command] = {shortest, param, 1}
                 end
             end
         end
     end
-    MT.commands.show = {"show", MT.commandinfo.SHOW or 0}
-    MT.commands.showtooltip = {"showtooltip", MT.commandinfo.SHOWTOOLTIP or 0}
+    commands.show = {"show", commandinfo.SHOW or 0}
+    commands.showtooltip = {"showtooltip", commandinfo.SHOWTOOLTIP or 0}
 end
 
 --*************************************************
@@ -202,20 +234,18 @@ local function validateCommandVerb(commandtext, parameters)
     if string.sub(commandtext, 1, 1) == MT.slash then
         msg = nil
     else
-        for k, v in pairs(MT.commands) do
-            if k == commandtext then
-                if v[3] then cc = format("|c%s", MT.db.profile.emotecolour) end
-                if v[2] == MT.COMMAND_REMOVED then
-                    msg = format("%s: %s%s%s", L["Command removed"], MT.slash, cc, commandtext)
+        local v = MT.commands[commandtext]
+        if v then
+            if v[3] then cc = format("|c%s", MT.db.profile.emotecolour) end
+            if v[2] == MT.COMMAND_REMOVED then
+                msg = format("%s: %s%s%s", L["Command removed"], MT.slash, cc, commandtext)
+                p = true
+            elseif v[2] == MT.COMMAND_PARAM_REQUIRED then
+                if not param then
+                    msg = format("%s: %s%s%s", L["Required parameter missing"], MT.slash, cc, commandtext)
                     p = true
-                elseif v[2] == MT.COMMAND_PARAM_REQUIRED then
-                    if not param then
-                        msg = format("%s: %s%s%s", L["Required parameter missing"], MT.slash, cc, commandtext)
-                        p = true
-                    else msg = nil end
                 else msg = nil end
-                break
-            end
+            else msg = nil end
         end
     end
     for _, s in ipairs(MT.scripts) do
@@ -299,15 +329,15 @@ local function isValid(args, opt)
     return valid, arg1
 end
 
-local function isCast(command) for _, c in ipairs(MT.clist.cast) do if c == command then return true end end end
-local function isScript(command) for _, c in ipairs(MT.clist.script) do if c == command then return true end end end
-local function isClick(command) for _, c in ipairs(MT.clist.click) do if c == command then return true end end end
-local function isConsole(command) for _, c in ipairs(MT.clist.console) do if c == command then return true end end end
-local function isTarget(command) for _, c in ipairs(MT.clist.target) do if c == command then return true end end end
-local function isCastSequence(command) for _, c in ipairs(MT.clist.castsequence) do if c == command then return true end end end
+local function isCast(command) ensureCommandList(); for _, c in ipairs(MT.clist.cast) do if c == command then return true end end end
+local function isScript(command) ensureCommandList(); for _, c in ipairs(MT.clist.script) do if c == command then return true end end end
+local function isClick(command) ensureCommandList(); for _, c in ipairs(MT.clist.click) do if c == command then return true end end end
+local function isConsole(command) ensureCommandList(); for _, c in ipairs(MT.clist.console) do if c == command then return true end end end
+local function isTarget(command) ensureCommandList(); for _, c in ipairs(MT.clist.target) do if c == command then return true end end end
+local function isCastSequence(command) ensureCommandList(); for _, c in ipairs(MT.clist.castsequence) do if c == command then return true end end end
 
 function MT:IsCast(command) return isCast(command) end
-function MT:IsStopMacro(command) for _, c in ipairs(MT.clist.stopmacro) do if c == command then return true end end end
+function MT:IsStopMacro(command) ensureCommandList(); for _, c in ipairs(MT.clist.stopmacro) do if c == command then return true end end end
 function MT:IsTarget(command) return isTarget(command) end
 function MT:IsCastSequence(command) return isCastSequence(command) end
 
@@ -740,6 +770,7 @@ end
 function MT:ParseMacro(macrotext)
     if macrotext == "\n" then return macrotext, {} end
     if string.len(macrotext) == 0 then return nil, {} end
+    ensureCommandList()
     local command_verb, options, comment
     local command_objects, conditions, condition_phrases = {}, {}, {}
     local command_object, condition, condition_phrase, condition_string

@@ -534,6 +534,7 @@ function MT:PopupOkayButtonOnClick()
 			if PanelTemplates_GetSelectedTab(MacroToolkitFrame) > 2 then
 				index = MT:GetNextIndex()
 				MT.db.global.extra[tostring(index)] = {name = text, texture = iconTexture, body = ""}
+				MT:CreateSecureActionButton(index)
 			else
 				index = CreateMacro(text, iconTexture, nil, (MacroToolkitFrame.macroBase > 0))
 				MacroToolkitText.extended = nil

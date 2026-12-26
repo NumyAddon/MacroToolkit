@@ -1089,19 +1089,30 @@ end
 ]]--
 
 function MT:CreateSecureFrames()
-    for b = 1, MAX_ACCOUNT_MACROS + MAX_CHARACTER_MACROS do
-        self:CreateSecureActionButton(b)
+    if MT.db.global.extended then
+        for i in pairs(MT.db.global.extended) do
+            self:CreateSecureActionButton(i)
+        end
     end
-
-    --extra macros
-    for b = 1001, 1000 + MT.MAX_EXTRA_MACROS do
-        self:CreateSecureActionButton(b)
+    if MT.db.char.extended then
+        for i in pairs(MT.db.char.extended) do
+            self:CreateSecureActionButton(i)
+        end
+    end
+    if MT.db.global.extra then
+        for i in pairs(MT.db.global.extra) do
+            self:CreateSecureActionButton(i)
+        end
     end
 end
 
 function MT:CreateSecureActionButton(index)
-    local frame = CreateFrame("Button", format("MTSB%d", index), nil, "SecureActionButtonTemplate, SecureHandlerBaseTemplate")
-    _G[format("MTSB%d", index)] = _G[format("MTSB%d", index)]
+    index = tonumber(index)
+    if not index then return end
+    local name = format("MTSB%d", index)
+    local frame = _G[name]
+    if frame then return frame end
+    frame = CreateFrame("Button", name, nil, "SecureActionButtonTemplate, SecureHandlerBaseTemplate")
     frame:SetID(index)
     frame:SetAttribute("type", "macro")
     frame:SetAttribute("macrotext", "")
@@ -1112,4 +1123,5 @@ function MT:CreateSecureActionButton(index)
         regardless of the ActionButtonUseKeyDown CVar. So now we can just `/click [btn:x] btnName 1` and it will work
     --]]
     frame:SetAttribute('pressAndHoldAction', '1')
+    return frame
 end
