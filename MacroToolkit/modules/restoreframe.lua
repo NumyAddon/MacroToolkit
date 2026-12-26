@@ -188,7 +188,7 @@ local function createextended(name, icon, body, tab)
 			break
 		end
 	end
-	local securebutton = _G[format("MTSB%d", mindex)]
+	local securebutton = MT:CreateSecureActionButton(mindex)
 	MT:UpdateExtended(start, body, mindex)
 	securebutton:SetAttribute("macrotext", body)
 	local newbody = format("%s %s", MT.click, securebutton:GetName())
@@ -205,7 +205,13 @@ function MT:RestoreBackup()
 			MT:RefreshPlayerSpellIconInfo()
 			for _, m in ipairs(d.m) do
 				if tab == 3 then
-					if m.index > 1000 then MT.db.global.extra[offset] = {name = m.name, texture = m.icon, body = m.body} end
+					if m.index > 1000 then
+						MT.db.global.extra[offset] = {name = m.name, texture = m.icon, body = m.body}
+						if not InCombatLockdown() then
+							local btn = MT:CreateSecureActionButton(offset)
+							if btn then btn:SetAttribute("macrotext", m.body) end
+						end
+					end
 					offset = offset + 1
 					if offset > 1000 + MAX_ACCOUNT_MACROS then break end
 				elseif m.index < 1000 then

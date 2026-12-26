@@ -306,12 +306,12 @@ local function slashOnAccept(this)
     local slashname = string.lower(editBox:GetText())
     this:Hide()
     if string.sub(slashname, 1, 1) == MT.slash then slashname = string.sub(slashname, 2) end
-    for c, info in pairs(MT.commands) do
-        if c == slashname  and not info[4] then
-            StaticPopupDialogs.MACROTOOLKIT_TOOLONG.text = L["Command already defined elsewhere"]
-            StaticPopup_Show("MACROTOOLKIT_TOOLONG")
-            return
-        end
+    MT:EnsureCommandList()
+    local info = MT.commands[slashname]
+    if info and not info[4] then
+        StaticPopupDialogs.MACROTOOLKIT_TOOLONG.text = L["Command already defined elsewhere"]
+        StaticPopup_Show("MACROTOOLKIT_TOOLONG")
+        return
     end
     MT.newslash = slashname
     MacroToolkitFrame:Hide()

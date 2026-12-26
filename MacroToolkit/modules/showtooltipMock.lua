@@ -10,6 +10,50 @@ local timer = 0;
 local TAB_CHAR = 2;
 local TAB_ACCOUNT = 1;
 
+-- Events that trigger early rescans (only registered while at least one extended macro exists)
+local RESCAN_EVENTS = {
+    "MODIFIER_STATE_CHANGED",
+    "ACTIONBAR_PAGE_CHANGED",
+    "UPDATE_BONUS_ACTIONBAR",
+    "UPDATE_SHAPESHIFT_FORM",
+    "UPDATE_STEALTH",
+    "PLAYER_TARGET_CHANGED",
+    "PLAYER_FOCUS_CHANGED",
+    "PLAYER_REGEN_DISABLED",
+    "PLAYER_REGEN_ENABLED",
+    "GROUP_ROSTER_UPDATE",
+}
+-- Deliberately ignoring mouseover and others' target changes because they change so much
+
+local frame
+local active = false
+local OnUpdate
+
+local function setActive(enabled)
+    if enabled == active then return end
+    active = enabled
+    if enabled then
+        for _, event in ipairs(RESCAN_EVENTS) do
+            frame:RegisterEvent(event)
+        end
+        if frame.RegisterUnitEvent then
+            frame:RegisterUnitEvent("UNIT_PET", "player")
+        else
+            frame:RegisterEvent("UNIT_PET")
+        end
+        frame:SetScript("OnUpdate", OnUpdate)
+        frame:Show()
+        timer = 0
+    else
+        for _, event in ipairs(RESCAN_EVENTS) do
+            frame:UnregisterEvent(event)
+        end
+        frame:UnregisterEvent("UNIT_PET")
+        frame:SetScript("OnUpdate", nil)
+        frame:Hide()
+    end
+end
+
 MT.extendedMacroCache = MT.extendedMacroCache or {}
 local function buildCache()
     local cache = MT.extendedMacroCache
@@ -23,20 +67,40 @@ local function buildCache()
             end
         end
     end
+    local hasExtended = next(cache) ~= nil
+    if frame then
+        setActive(hasExtended)
+    end
+    if hasExtended then
+        timer = 0
+    end
 end
 hooksecurefunc('CreateMacro', buildCache)
 hooksecurefunc('EditMacro', buildCache)
 hooksecurefunc('DeleteMacro', buildCache)
 
-local function startsWithSlashCastCommand(body)
-    for _, prefix in ipairs({"SLASH_CAST", "SLASH_USE"}) do
-        local i, slashCommand = 1, _G[prefix .. "1"]
-        while slashCommand do
-            if string.sub(body, 1, string.len(slashCommand) + 1) == slashCommand .. " " then
-                return true
+local slashCastCommands
+local function getSlashCastCommands()
+    if not slashCastCommands then
+        slashCastCommands = {}
+        for _, prefix in ipairs({"SLASH_CAST", "SLASH_USE"}) do
+            local i = 1
+            local slashCommand = _G[prefix .. i]
+            while slashCommand do
+                slashCastCommands[#slashCastCommands + 1] = slashCommand .. " "
+                i = i + 1
+                slashCommand = _G[prefix .. i]
             end
-            i = i + 1
-            slashCommand = _G[prefix .. i]
+        end
+    end
+    return slashCastCommands
+end
+
+local function startsWithSlashCastCommand(body)
+    if not body or body == "" then return false end
+    for _, cmd in ipairs(getSlashCastCommands()) do
+        if string.sub(body, 1, #cmd) == cmd then
+            return true
         end
     end
     return false
@@ -58,7 +122,7 @@ local function handleBody(body, slot)
     SetMacroSpell(slot, trimmed, target)
 end
 
-local function OnUpdate(self, elapsed)
+OnUpdate = function(self, elapsed)
     timer = timer - elapsed;
     if ( timer <= 0 ) then
         timer = UPDATE_THROTTLE;
@@ -81,23 +145,7 @@ local function OnEvent(self, event)
     timer = 0;
 end
 
-local frame = CreateFrame("Frame");
-frame:SetScript("OnUpdate", OnUpdate);
+frame = CreateFrame("Frame");
+frame:Hide();
 frame:SetScript("OnEvent", OnEvent);
-
 frame:RegisterEvent("PLAYER_ENTERING_WORLD");
-
--- Events that trigger early rescans
-frame:RegisterEvent("MODIFIER_STATE_CHANGED");
-frame:RegisterEvent("ACTIONBAR_PAGE_CHANGED");
-frame:RegisterEvent("UPDATE_BONUS_ACTIONBAR");
-frame:RegisterEvent("PLAYER_ENTERING_WORLD");
-frame:RegisterEvent("UPDATE_SHAPESHIFT_FORM");
-frame:RegisterEvent("UPDATE_STEALTH");
-frame:RegisterEvent("PLAYER_TARGET_CHANGED");
-frame:RegisterEvent("PLAYER_FOCUS_CHANGED");
-frame:RegisterEvent("PLAYER_REGEN_DISABLED");
-frame:RegisterEvent("PLAYER_REGEN_ENABLED");
-frame:RegisterEvent("UNIT_PET");
-frame:RegisterEvent("GROUP_ROSTER_UPDATE");
--- Deliberately ignoring mouseover and others' target changes because they change so much

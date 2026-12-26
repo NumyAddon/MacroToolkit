@@ -81,8 +81,8 @@ local refreshPending
 --- @type { use: MT_IconUse, icon: number }[]? # your own uses in the order found, while the own warm-up gathers them
 local ownOrder
 
--- Two warm-ups run in a coroutine, a few ms per frame: after login, the uses that are the same for every character
--- (or the cache the last session saved); once the MacroToolkit frame is first shown, your own uses and the name index.
+-- Two warm-ups run in a coroutine, a few ms per frame, once the MacroToolkit frame is first shown (or the popup opens):
+-- first the uses shared across characters (or the cached copy), then your own uses and the name index.
 --- @type thread? # the running warm-up
 local warmUp
 local warmUpTicker
@@ -498,25 +498,28 @@ local function stepWarmUp()
     if not ok then geterrorhandler()(err) end
 end
 
+local logoutFrame
+
 -- the running warm-up picks up ownWanted once the shared part is done, so there is never more than one
 local function startWarmUp()
     if warmUp then return end
+    if not logoutFrame then
+        logoutFrame = CreateFrame("Frame")
+        logoutFrame:RegisterEvent("PLAYER_LOGOUT")
+        logoutFrame:SetScript("OnEvent", saveCache)
+    end
     warmUp = coroutine.create(runWarmUp)
     warmUpTicker = C_Timer.NewTicker(0, stepWarmUp)
 end
 
---- Starts gathering the icon search's uses after login, and your own once the MacroToolkit frame is first shown, so
---- the icon popup opens without a hitch.
+--- Hooks the MacroToolkit frame so the icon search's uses and name index warm up once the frame is first shown,
+--- rather than spending login CPU and memory when the macro UI is never opened.
 function MT:StartIconSearchWarmUp()
-    startWarmUp()
     MacroToolkitFrame:HookScript("OnShow", function()
         if ownWanted then return end
         ownWanted = true
         startWarmUp()
     end)
-    local frame = CreateFrame("Frame")
-    frame:RegisterEvent("PLAYER_LOGOUT")
-    frame:SetScript("OnEvent", saveCache)
 end
 
 -- the popup opened before the warm-ups finished

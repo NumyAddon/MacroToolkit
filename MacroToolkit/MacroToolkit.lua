@@ -90,6 +90,25 @@ local function countTables(tablein)
     return ts
 end
 
+local blizzardMacroUISetup
+local function setupBlizzardMacroUI()
+    if blizzardMacroUISetup then return end
+    blizzardMacroUISetup = true
+    if MT.db.profile.override then
+        MT.origMTText = MT.origMTText or MacroFrameText
+        MacroFrameText = MacroToolkitText or MacroFrameText
+    end
+    local mtbutton = CreateFrame("Button", "MacroToolkitOpen", MacroFrame, "UIPanelButtonTemplate")
+    mtbutton:SetText(L["Toolkit"])
+    mtbutton:SetSize(94, 22)
+    mtbutton:SetPoint("LEFT", MacroDeleteButton, "RIGHT")
+    mtbutton:SetScript("OnClick",
+        function()
+            HideUIPanel(MacroFrame)
+            MTF:Show()
+        end)
+end
+
 function MT:eventHandler(this, event, arg1, ...)
     if event == "ADDON_LOADED" then
         if arg1 == "MacroToolkit" then
@@ -102,7 +121,14 @@ function MT:eventHandler(this, event, arg1, ...)
                 SlashCmdList[format("MACROTOOLKIT_%s", string.upper(s[2]))] = function(input) MT:DoMTMacroCommand(s[2], input) end
             end
             MT.db = MT.LS("AceDB-3.0"):New("MacroToolkitDB", MT.defaults, "profile")
-            if not C_AddOns.IsAddOnLoaded("Blizzard_MacroUI") then C_AddOns.LoadAddOn("Blizzard_MacroUI") end
+            if ShowMacroFrame then
+                hooksecurefunc('ShowMacroFrame', function()
+                    if not MTF or not MT.db.profile.override then return; end
+                    HideUIPanel(MacroFrame);
+                    MTF:Show();
+                end);
+            end
+            if C_AddOns.IsAddOnLoaded("Blizzard_MacroUI") then setupBlizzardMacroUI() end
             if not MT.db.global.custom then MT.db.global.custom = {} end
             if not MT.db.global.extra then MT.db.global.extra = {} end
             for _, c in ipairs(MT.db.global.custom) do
@@ -110,24 +136,7 @@ function MT:eventHandler(this, event, arg1, ...)
                 SlashCmdList[format("MACROTOOLKIT_CUSTOM_%s", string.upper(c.n))] = function(input) MT:DoCustomCommand(c.s, input) end
             end
         elseif arg1 == "Blizzard_MacroUI" then
-            hooksecurefunc('ShowMacroFrame', function()
-                if not MT.db.profile.override then return; end
-                HideUIPanel(MacroFrame);
-                MTF:Show();
-            end);
-            if MT.db.profile.override then
-                MT.origMTText = MT.origMTText or MacroFrameText
-                MacroFrameText = MacroToolkitText or MacroFrameText
-            end
-            local mtbutton = CreateFrame("Button", "MacroToolkitOpen", MacroFrame, "UIPanelButtonTemplate")
-            mtbutton:SetText(L["Toolkit"])
-            mtbutton:SetSize(94, 22)
-            mtbutton:SetPoint("LEFT", MacroDeleteButton, "RIGHT")
-            mtbutton:SetScript("OnClick",
-                function()
-                    HideUIPanel(MacroFrame)
-                    MTF:Show()
-                end)
+            setupBlizzardMacroUI()
         --- breaks on wrath classic
         --- @TODO: found out if we care
         --elseif arg1 == "Blizzard_TradeSkillUI" then
@@ -159,11 +168,9 @@ function MT:eventHandler(this, event, arg1, ...)
         --	TradeSkillFrame.LinkToButton:SetScript("OnClick", btsui_onclick)
         end
     elseif event == "PLAYER_LOGIN" then
-        MT:BuildCommandList()
         MT:CreateOptions()
         MTF = MT:CreateMTFrame()
         MT:SetMacros(true)
-        MT:CreateSecureFrames()
         --upgrade extended macro variables
         MT:CorrectExtendedMacros()
         MT.db.char.classFile = select(2, UnitClass('player'))
@@ -215,20 +222,27 @@ function MT:eventHandler(this, event, arg1, ...)
                 end
             end
         end
+        MT:CreateSecureFrames()
         --if #MT.db.global.extended > 0 then
         if countTables(MT.db.global.extended) > 0 then
             for i, e in pairs(MT.db.global.extended) do
-                _G[format("MTSB%d", i)]:SetAttribute("macrotext", e.body)
-                _G[format("MTSB%d", i)]:SetAttribute("dynamic", MT:IsDynamic(getExMacroIndex(i)))
-                MT:UpdateIcon(_G[format("MTSB%d", i)])
+                local btn = MT:CreateSecureActionButton(i)
+                if btn then
+                    btn:SetAttribute("macrotext", e.body)
+                    btn:SetAttribute("dynamic", MT:IsDynamic(getExMacroIndex(i)))
+                    MT:UpdateIcon(btn)
+                end
             end
         end
         --if #MT.db.char.extended > 0 then
         if countTables(MT.db.char.extended) > 0 then
             for i, e in pairs(MT.db.char.extended) do
-                _G[format("MTSB%d", i)]:SetAttribute("macrotext", e.body)
-                _G[format("MTSB%d", i)]:SetAttribute("dynamic", MT:IsDynamic(getExMacroIndex(i)))
-                MT:UpdateIcon(_G[format("MTSB%d", i)])
+                local btn = MT:CreateSecureActionButton(i)
+                if btn then
+                    btn:SetAttribute("macrotext", e.body)
+                    btn:SetAttribute("dynamic", MT:IsDynamic(getExMacroIndex(i)))
+                    MT:UpdateIcon(btn)
+                end
                 --check for orphaned macro
                 local found = false
                 for om = MAX_ACCOUNT_MACROS + 1, MAX_CHARACTER_MACROS + MAX_ACCOUNT_MACROS do
@@ -256,8 +270,10 @@ function MT:eventHandler(this, event, arg1, ...)
         --if #MT.db.global.extra > 0 then
         if countTables(MT.db.global.extra) > 0 then
             for i, e in pairs(MT.db.global.extra) do
-
-                _G[format("MTSB%d", i)]:SetAttribute("macrotext", e.body)
+                local btn = MT:CreateSecureActionButton(i)
+                if btn then
+                    btn:SetAttribute("macrotext", e.body)
+                end
             end
         end
         if not MT.db.profile.usecolours then MacroToolkitFauxScrollFrame:Hide() end
@@ -291,8 +307,11 @@ function MT:ClearAllMacros()
         for m = mend, mstart, -1 do
             DeleteMacro(m)
             MT:MacroFrameUpdate()
-            _G[format("MTSB%d", m)]:SetAttribute("macrotext", "")
-            _G[format("MTSB%d", m)]:SetAttribute("dynamic", false)
+            local btn = _G[format("MTSB%d", m)]
+            if btn then
+                btn:SetAttribute("macrotext", "")
+                btn:SetAttribute("dynamic", false)
+            end
         end
         local var = (tab == 1) and "global" or "char"
         MT.db[var].extended = {}
@@ -550,7 +569,7 @@ end
 function MT:ExtendMacro(save, macrobody, idx, exists)
     local body = macrobody or MacroToolkitText:GetText()
     local index = save and MT:GetCurrentIndex() or MT:GetNextIndex()
-    local securebutton = _G[format("MTSB%d", exists and idx or index)]
+    local securebutton = MT:CreateSecureActionButton(exists and idx or index)
     local showtooltip = select(3, string.find(body, "(#showtooltip.-)\n"))
     local show = select(3, string.find(body, "(#show .-)\n"))
     showtooltip = checktooltip(showtooltip, body)
@@ -580,7 +599,8 @@ function MT:ExtendMacro(save, macrobody, idx, exists)
     local newbody = format(exFormat, showtooltip, show, MT.click, n, n, n, n, n)
     if not idx then
         MacroToolkitText.extended = true
-        _G[format("MacroToolkitButton%d", (MTF.selectedMacro - MTF.macroBase))].extended = true
+        local btn = _G[format("MacroToolkitButton%d", (MTF.selectedMacro - MTF.macroBase))]
+        if btn then btn.extended = true end
     end
     if exists then CreateMacro(MT.db.char.extended[idx].name, MT.db.char.extended[idx].icon, newbody, tonumber(idx) > MAX_ACCOUNT_MACROS)
     else EditMacro(idx or MTF.selectedMacro, nil, nil, newbody) end
@@ -643,10 +663,13 @@ local function unextend(body)
     local mindex = select(3, string.find(mbody, "MTSBP?(%d+)"))
     local securebutton = _G[format("MTSB%d", mindex)]
     MT:DeleteExtended(mindex)
-    securebutton:SetAttribute("macrotext", "")
-    securebutton:SetAttribute("dynamic", false)
+    if securebutton then
+        securebutton:SetAttribute("macrotext", "")
+        securebutton:SetAttribute("dynamic", false)
+    end
     MacroToolkitText.extended = nil
-    _G[format("MacroToolkitButton%d", (MTF.selectedMacro - MTF.macroBase))].extended = nil
+    local btn = _G[format("MacroToolkitButton%d", (MTF.selectedMacro - MTF.macroBase))]
+    if btn then btn.extended = nil end
     MacroToolkitExtend:SetExtend(true)
     EditMacro(MTF.selectedMacro, nil, nil, body)
     MT:MacroFrameUpdate()
@@ -717,21 +740,33 @@ function MT:SelOnClick(this)
     PickupMacro(MTF.selectedMacro)
 end
 
+local function sortExMacrosByName(a, b)
+    return (a.name or "") < (b.name or "")
+end
+
+local function selMacroOnClick(this)
+    MT:SelOnClick(this)
+end
+
+local function selExtraMacroOnClick(this)
+    this:SetChecked(false)
+end
+
 function MT:MacroFrameUpdate()
     local numMacros
     local numAccountMacros, numCharacterMacros = GetNumMacros()
-    local macroButtonName, macroButton, macroIcon, macroName, macroUnbound
+    local macroButton, macroIcon, macroName, macroUnbound
     local name, texture, body
     local tab = PanelTemplates_GetSelectedTab(MTF)
     local exmacros = {}
 
     numMacros = (MTF.macroBase == 0) and numAccountMacros or numCharacterMacros
     if MT.MTCF then if MT.MTCF:IsShown() then tab = 4 end end
-    local maxMacroButtons = max(MAX_ACCOUNT_MACROS, MAX_CHARACTER_MACROS, MT.MAX_EXTRA_MACROS)
+    local maxMacroButtons = MTF.macroMax
     if tab == 3 then
         numMacros = MT:CountExtra()
         for i, exm in pairs(MT.db.global.extra) do table.insert(exmacros, {name = exm.name, texture = exm.texture, body = exm.body, index = i}) end
-        table.sort(exmacros, function(a, b) return (a.name or "") < (b.name or "") end)
+        table.sort(exmacros, sortExMacrosByName)
     elseif tab == 2 then
         if numMacros == MAX_CHARACTER_MACROS then MacroToolkitCopyButton:Disable()
         else MacroToolkitCopyButton:Enable() end
@@ -757,118 +792,132 @@ function MT:MacroFrameUpdate()
                     end
                 end
             end
-            table.sort(exmacros, function(a, b) return a.name < b.name end)
+            table.sort(exmacros, sortExMacrosByName)
         end
     end
     --local fsize = select(2, MacroToolkitButton1Name:GetFont())
     local font = LSM:Fetch(LSM.MediaType.FONT, MT.db.profile.fonts.mifont)
+    local fontSize = MT.db.profile.fonts.misize
     local k1, k2
-    local bname = (tab == 4) and "MacroToolkitCButton" or "MacroToolkitButton"
+    local container = (tab == 4) and MacroToolkitCButtonContainer or MacroToolkitButtonContainer
+    local visibleButtons = (maxMacroButtons < MTF.macroMax) and maxMacroButtons or MTF.macroMax
+    self:EnsureContainerButtons(container, visibleButtons)
+    local buttonList = container.buttonList
 
-    for i = 1, maxMacroButtons do
-        macroButtonName = format("%s%d", bname, i)
-        macroButton = _G[macroButtonName]
-        macroIcon = macroButton.Icon --_G[format("%sIcon", macroButtonName)]
-        macroName = _G[format("%sName", macroButtonName)]
-        macroUnbound = _G[format("%sUnbound", macroButtonName)]
-        macroName:SetFont(font, MT.db.profile.fonts.misize, "")
+    local pos
+    if tab == 4 then
+        pos = MT.MTCF.selectedMacro
+    elseif MTF.selectedMacro then
+        pos = (tab == 3) and MTF.extrapos or (MTF.selectedMacro - MTF.macroBase)
+    end
+
+    for i = 1, visibleButtons do
+        macroButton = buttonList[i]
+        macroIcon = macroButton.Icon
+        macroName = macroButton.Name
+        macroUnbound = macroButton.Unbound
+        if macroButton._font ~= font or macroButton._fontSize ~= fontSize then
+            macroName:SetFont(font, fontSize, "")
+            macroButton._font = font
+            macroButton._fontSize = fontSize
+        end
         --macroButton:SetChecked(false)
-        if i <= MTF.macroMax then
-            if i <= numMacros then
-                macroUnbound:Hide()
-                if tab == 3 then
-                    local em = exmacros[i]
-                    if em then
-                        if em.texture then	-- ticket 76
-                            texture = tonumber(em.texture) or format("Interface\\Icons\\%s", em.texture)
-                            name, body = em.name, em.body
-                            local commandName = format("CLICK MTSB%d:LeftButton", em.index)
-                            k1, k2 = GetBindingKey(commandName)
-                            if not (k1 or k2) then macroUnbound:Show() end
-                            macroButton.extra = tonumber(em.index)
-                        end
+        if i <= numMacros then
+            macroUnbound:Hide()
+            if tab == 3 then
+                local em = exmacros[i]
+                if em then
+                    if em.texture then	-- ticket 76
+                        texture = tonumber(em.texture) or format("Interface\\Icons\\%s", em.texture)
+                        name, body = em.name, em.body
+                        local commandName = format("CLICK MTSB%d:LeftButton", em.index)
+                        k1, k2 = GetBindingKey(commandName)
+                        if not (k1 or k2) then macroUnbound:Show() end
+                        macroButton.extra = tonumber(em.index)
                     end
-                elseif tab == 4 then
-                    local em = exmacros[i]
-                    texture = tonumber(em.texture) or format("Interface\\Icons\\%s", em.texture)
-                    name, body = em.name, em.body
-                else name, texture, body = GetMacroInfo(MTF.macroBase + i) end
-                macroIcon:SetTexture(texture)
-                macroName:SetText(name)
-                macroButton:Enable()
-                -- Highlight Selected Macro
-                local pos
-                if MTF.selectedMacro then pos = ((tab == 3) and MTF.extrapos or (MTF.selectedMacro - MTF.macroBase)) end
-                if tab == 4 then pos = MT.MTCF.selectedMacro end
-                if MTF.selectedMacro and i == pos then
-                    macroButton:OnClick()
-                    if tab < 4 then MacroToolkitSelMacroName:SetText(name)
-                    else MacroToolkitCSelMacroName:SetText(name) end
-                    local index
-                    if body then _, _, index = string.find(body, "MTSBP?(%d+)") end
-                    if index then
-                        body = MT:GetExtendedBody(index, tab)
-                        MacroToolkitText.extended = true
-                        MacroToolkitExtend:SetExtend(false)
-                        macroButton.extended = true
-                        if MT.db.profile.visextend then MacroToolkitExtend:Show() end
-                        MacroToolkitSelMacroButton:SetScript("OnClick", function(this) MT:SelOnClick(this) end)
-                    elseif tab == 3 then
-                        MacroToolkitText.extended = true
-                        macroButton.extended = true
-                        MacroToolkitExtend:Hide()
-                        MacroToolkitSelMacroButton:SetScript("OnClick", function(this) this:SetChecked(false) end)
-                        if not (k1 or k2) then MacroToolkitLimit:SetText(_G.NOT_BOUND)
-                        else
-                            if k1 then MacroToolkitLimit:SetText(GetBindingText(k1, "KEY_"))
-                            elseif k2 then MacroToolkitLimit:SetText(GetBindingText(k2, "KEY_")) end
-                        end
+                end
+            elseif tab == 4 then
+                local em = exmacros[i]
+                texture = tonumber(em.texture) or format("Interface\\Icons\\%s", em.texture)
+                name, body = em.name, em.body
+            else name, texture, body = GetMacroInfo(MTF.macroBase + i) end
+            macroIcon:SetTexture(texture)
+            macroName:SetText(name)
+            macroButton:Enable()
+            -- Highlight Selected Macro
+            if MTF.selectedMacro and i == pos then
+                macroButton:OnClick()
+                if tab < 4 then MacroToolkitSelMacroName:SetText(name)
+                else MacroToolkitCSelMacroName:SetText(name) end
+                local index
+                if body then _, _, index = string.find(body, "MTSBP?(%d+)") end
+                if index then
+                    body = MT:GetExtendedBody(index, tab)
+                    MacroToolkitText.extended = true
+                    MacroToolkitExtend:SetExtend(false)
+                    macroButton.extended = true
+                    if MT.db.profile.visextend then MacroToolkitExtend:Show() end
+                    MacroToolkitSelMacroButton:SetScript("OnClick", selMacroOnClick)
+                elseif tab == 3 then
+                    MacroToolkitText.extended = true
+                    macroButton.extended = true
+                    MacroToolkitExtend:Hide()
+                    MacroToolkitSelMacroButton:SetScript("OnClick", selExtraMacroOnClick)
+                    if not (k1 or k2) then MacroToolkitLimit:SetText(_G.NOT_BOUND)
                     else
-                        MacroToolkitText.extended = nil
-                        macroButton.extended = nil
-                        MacroToolkitExtend:SetExtend(true)
-                        if MT.db.profile.visextend then MacroToolkitExtend:Show() end
-                        MacroToolkitSelMacroButton:SetScript("OnClick", function(this) MT:SelOnClick(this) end)
+                        if k1 then MacroToolkitLimit:SetText(GetBindingText(k1, "KEY_"))
+                        elseif k2 then MacroToolkitLimit:SetText(GetBindingText(k2, "KEY_")) end
                     end
-                    body = body or ""
-                    local m, e = MT:FormatMacro(body)
-                    if tab < 4 then
-                        MacroToolkitText:SetText(body)
-                        MacroToolkitFauxText:SetText(m)
-                        MT:UpdateErrors(e)
-                        MacroToolkitSelMacroButton:SetID(i)
-                        MacroToolkitSelMacroButton.Icon:SetTexture(texture)
-                        if MT.MTPF then
-                            local picked = texture
-                            if tab < 3 then picked = MT:GetPickedMacroIcon(MTF.macroBase + i) end
-                            if type(picked) == "number" then
-                                MT.MTPF.selectedIconTexture = picked
+                else
+                    MacroToolkitText.extended = nil
+                    macroButton.extended = nil
+                    MacroToolkitExtend:SetExtend(true)
+                    if MT.db.profile.visextend then MacroToolkitExtend:Show() end
+                    MacroToolkitSelMacroButton:SetScript("OnClick", selMacroOnClick)
+                end
+                body = body or ""
+                local m, e = MT:FormatMacro(body)
+                if tab < 4 then
+                    MacroToolkitText:SetText(body)
+                    MacroToolkitFauxText:SetText(m)
+                    MT:UpdateErrors(e)
+                    MacroToolkitSelMacroButton:SetID(i)
+                    MacroToolkitSelMacroButton.Icon:SetTexture(texture)
+                    if MT.MTPF then
+                        local picked = texture
+                        if tab < 3 then picked = MT:GetPickedMacroIcon(MTF.macroBase + i) end
+                        if type(picked) == "number" then
+                            MT.MTPF.selectedIconTexture = picked
+                        else
+                            if picked then
+                                MT.MTPF.selectedIconTexture = string.gsub(string.upper(picked), "INTERFACE\\ICONS\\", "")
                             else
-                                if picked then
-                                    MT.MTPF.selectedIconTexture = string.gsub(string.upper(picked), "INTERFACE\\ICONS\\", "")
-                                else
-                                    MT.MTPF.selectedIconTexture = nil
-                                end
+                                MT.MTPF.selectedIconTexture = nil
                             end
                         end
-                    else
-                        MacroToolkitCText:SetText(body)
-                        MacroToolkitCFauxText:SetText(m)
-                        MacroToolkitCSelMacroButton:SetID(i)
-                        MacroToolkitCSelMacroButton.Icon:SetTexture(texture)
                     end
-                else macroButton:SetChecked(false) end
-                if tab == 4 then macroButton.extended = exmacros[i].extended end
-            else
-                macroButton:SetChecked(false)
-                if tab == 3 then macroButton.extra = 1000 + i end
-                macroIcon:SetTexture("")
-                macroName:SetText("")
-                macroUnbound:Hide()
-            end
-            macroButton:Show()
-        else macroButton:Hide() end
+                else
+                    MacroToolkitCText:SetText(body)
+                    MacroToolkitCFauxText:SetText(m)
+                    MacroToolkitCSelMacroButton:SetID(i)
+                    MacroToolkitCSelMacroButton.Icon:SetTexture(texture)
+                end
+            else macroButton:SetChecked(false) end
+            if tab == 4 then macroButton.extended = exmacros[i].extended end
+        else
+            macroButton:SetChecked(false)
+            if tab == 3 then macroButton.extra = 1000 + i end
+            macroIcon:SetTexture("")
+            macroName:SetText("")
+            macroUnbound:Hide()
+        end
+        macroButton:Show()
     end
+    local prevVisible = container.visibleCount or 0
+    for i = visibleButtons + 1, prevVisible do
+        buttonList[i]:Hide()
+    end
+    container.visibleCount = visibleButtons
 
     -- Macro Details
     if MTF.selectedMacro ~= nil then
@@ -932,48 +981,75 @@ function MT:MacroFrameUpdate()
     else MacroToolkitClear:Disable() end
 end
 
+local function positionContainerButton(container, i, buttonsPerRow)
+    local button = container.buttonList[i]
+    button:ClearAllPoints()
+    if i == 1 then
+        button:SetPoint("TOPLEFT", container, "TOPLEFT", 6, -6)
+    elseif mod(i, buttonsPerRow) == 1 then
+        button:SetPoint("TOP", container.buttonList[i - buttonsPerRow], "BOTTOM", 0, -10)
+    else
+        button:SetPoint("LEFT", container.buttonList[i - 1], "RIGHT", 13, 0)
+    end
+end
+
 function MT:ContainerOnLoad(container)
     Mixin(container, SelectorMixin)
     container.buttons = {}
+    container.buttonList = {}
+    container.createdButtons = 0
+    container.visibleCount = 0
+    container.bname = (container:GetName() == "MacroToolkitCButtonContainer") and "MacroToolkitCButton" or "MacroToolkitButton"
+    container.OnDragStart = function(button) if not InCombatLockdown() then PickupMacro(MTF.macroBase + button:GetID()) end end
+    container.OnClick = function(button, btn) self:MacroButtonOnClick(button, btn) end
     function container:EnumerateButtons()
         return pairs(self.buttons)
     end
     container:SetSelectedIndex(1)
     container.initialized = true
+end
 
-    local maxMacroButtons = (container:GetName() == "MacroToolkitCButtonContainer") and MAX_CHARACTER_MACROS or max(MAX_ACCOUNT_MACROS, MAX_CHARACTER_MACROS, MT.MAX_EXTRA_MACROS)
-    local bname = (container:GetName() == "MacroToolkitCButtonContainer") and "MacroToolkitCButton" or "MacroToolkitButton"
-    local OnDragStart = function(button) if not InCombatLockdown() then PickupMacro(MTF.macroBase + button:GetID()) end end
-    local OnClick = function(button, btn) self:MacroButtonOnClick(button, btn) end
-    for i = 1, maxMacroButtons do
-        local button = CreateFrame("CheckButton", format("%s%d", bname, i), container, "MacroToolkitButtonTemplate")
+function MT:EnsureContainerButtons(container, needed)
+    local created = container.createdButtons or 0
+    if needed <= created then return end
+    local buttonsPerRow = math.max(6, math.floor((container:GetWidth() + 5) / 49))
+    if container.buttonsPerRow ~= buttonsPerRow then
+        container.buttonsPerRow = buttonsPerRow
+        for i = 1, created do
+            positionContainerButton(container, i, buttonsPerRow)
+        end
+    end
+    local bname = container.bname
+    local OnClick = container.OnClick
+    local OnDragStart = container.OnDragStart
+    for i = created + 1, needed do
+        local btnName = format("%s%d", bname, i)
+        local button = CreateFrame("CheckButton", btnName, container, "MacroToolkitButtonTemplate")
+        button.Name = button.Name or _G[btnName .. "Name"]
+        button.Unbound = button.Unbound or _G[btnName .. "Unbound"]
         container.buttons[button] = true
+        container.buttonList[i] = button
         container:RunSetup(button, i)
         button:HookScript("OnClick", OnClick)
         button:SetScript("OnDragStart", OnDragStart)
         button:SetID(i)
+        positionContainerButton(container, i, buttonsPerRow)
     end
-    self:RepositionContainerButtons(container)
+    container.createdButtons = needed
+    if bname == "MacroToolkitButton" then
+        self:SkinElvButtons(container.buttonList, created + 1, needed)
+    end
 end
 
 function MT:RepositionContainerButtons(container)
-    local maxMacroButtons = (container:GetName() == "MacroToolkitCButtonContainer") and MAX_CHARACTER_MACROS or max(MAX_ACCOUNT_MACROS, MAX_CHARACTER_MACROS, MT.MAX_EXTRA_MACROS)
-    local bname = (container:GetName() == "MacroToolkitCButtonContainer") and "MacroToolkitCButton" or "MacroToolkitButton"
     local buttonWidth = 49
     local oldButtonsPerRow = container.buttonsPerRow
     local buttonsPerRow = math.max(6, math.floor((container:GetWidth() + 5) / buttonWidth))
     if buttonsPerRow == oldButtonsPerRow then return end
     container.buttonsPerRow = buttonsPerRow
-    for i = 1, maxMacroButtons do
-        local button = _G[format("%s%d", bname, i)]
-        button:ClearAllPoints()
-        if i == 1 then
-            button:SetPoint("TOPLEFT", container, "TOPLEFT", 6, -6)
-        elseif mod(i, buttonsPerRow) == 1 then
-            button:SetPoint("TOP", _G[format("%s%d", bname, i - buttonsPerRow)], "BOTTOM", 0, -10)
-        else
-            button:SetPoint("LEFT", _G[format("%s%d", bname, i - 1)], "RIGHT", 13, 0)
-        end
+    local created = container.createdButtons or 0
+    for i = 1, created do
+        positionContainerButton(container, i, buttonsPerRow)
     end
 end
 
@@ -1021,10 +1097,18 @@ function MT:MacroButtonOnClick(this, button)
                     ni = MT:GetNextIndex()
                     MT.db.char.extended[ni] = bg
                     MT.db.global.extended[index] = nil
+                    if not InCombatLockdown() then
+                        local btn = MT:CreateSecureActionButton(ni)
+                        if btn then btn:SetAttribute("macrotext", bg.body) end
+                    end
                 elseif bc and tab == 1 then
                     ni = MT:GetNextIndex()
                     MT.db.global.extended[ni] = bc
                     MT.db.char.extended[index] = nil
+                    if not InCombatLockdown() then
+                        local btn = MT:CreateSecureActionButton(ni)
+                        if btn then btn:SetAttribute("macrotext", bc.body) end
+                    end
                 end
                 body = string.gsub(body, "MTSB%d+", format("MTSB%d", ni)) -- ticket 67
             end
@@ -1086,7 +1170,8 @@ function MT:SaveMacro()
             if not MT.db.global.extra then MT.db.global.extra = {} end
             if not MT.db.global.extra[tostring(MTF.selectedMacro)] then MT.db.global.extra[tostring(MTF.selectedMacro)] = {} end
             MT.db.global.extra[tostring(MTF.selectedMacro)].body = MacroToolkitText:GetText()
-            _G[format("MTSB%d", MTF.selectedMacro)]:SetAttribute("macrotext", MacroToolkitText:GetText())
+            local btn = MT:CreateSecureActionButton(MTF.selectedMacro)
+            if btn then btn:SetAttribute("macrotext", MacroToolkitText:GetText()) end
         else
             if MacroToolkitText.extended then
                 local n = MT:ExtendMacro(true)
@@ -1137,7 +1222,10 @@ function MT:BackupMacros(backupname)
             texture = MT:GetPickedMacroIcon(m)
         end
         if name then
-            if string.find(body, "MTSB") then body = _G[format("MTSB%d", m)]:GetAttribute("macrotext") end
+            if string.find(body, "MTSB") then
+                local btn = _G[format("MTSB%d", m)]
+                if btn then body = btn:GetAttribute("macrotext") end
+            end
             if type(texture) == "number"  then
                 fname = texture
             else
