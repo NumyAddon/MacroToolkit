@@ -159,7 +159,6 @@ function MT:eventHandler(this, event, arg1, ...)
         --	TradeSkillFrame.LinkToButton:SetScript("OnClick", btsui_onclick)
         end
     elseif event == "PLAYER_LOGIN" then
-        MT:BuildCommandList()
         MT:CreateOptions()
         MTF = MT:CreateMTFrame()
         MT:SetMacros(true)
@@ -269,8 +268,8 @@ function MT:eventHandler(this, event, arg1, ...)
         if C_AddOns.IsAddOnLoaded("ElvUI") then MT:ApplyElvSkin() end
         MT.AC = MT.LS("AceComm-3.0")
         MT.AC:RegisterComm("MacroToolkit", function(...) MT:ReceiveMacro(...) end)
-        -- the icon data (MacroToolkitIcons) loads when the icon popup first opens, see iconsearch.lua
-        MT:StartIconSearchWarmUp()
+        -- the icon search's data, MacroToolkitIcons included, loads once the frame is first shown, see iconsearch.lua
+        MT:SetUpIconSearchWarmUp()
     end
 end
 

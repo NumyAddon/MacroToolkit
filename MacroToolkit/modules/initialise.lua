@@ -306,6 +306,7 @@ local function slashOnAccept(this)
     local slashname = string.lower(editBox:GetText())
     this:Hide()
     if string.sub(slashname, 1, 1) == MT.slash then slashname = string.sub(slashname, 2) end
+    MT:BuildCommandList()
     for c, info in pairs(MT.commands) do
         if c == slashname  and not info[4] then
             StaticPopupDialogs.MACROTOOLKIT_TOOLONG.text = L["Command already defined elsewhere"]

@@ -88,26 +88,13 @@ local function slashStrings(cglobal)
     return list
 end
 
+local commandListBuilt
+
+--- Fills MT.commands, MT.clist and MT.slashAliases from the slash commands and emotes in the globals.
 function MT:BuildCommandList()
-    local cglobal, command, shortest, digit, param, custom, dpos
-    for k, v in pairs(_G) do
-        if type(v) == "string" then
-            if string.sub(k, 1, 6) == "SLASH_" then
-                dpos = string.find(k, "%d+$") or 2
-                cglobal = string.sub(k, 1, dpos - 1)
-                if cglobal == "SLASH_CASTSEQUENCE" then table.insert(MT.clist.castsequence, string.sub(v, 2)) end
-                if cglobal == "SLASH_CAST" then table.insert(MT.clist.cast, string.sub(v, 2)) end
-                if cglobal == "SLASH_USE" then
-                    table.insert(MT.clist.cast, string.sub(v, 2))
-                end
-                if cglobal == "SLASH_SCRIPT" then table.insert(MT.clist.script, string.sub(v, 2)) end
-                if cglobal == "SLASH_CONSOLE" then table.insert(MT.clist.console, string.sub(v, 2)) end
-                if cglobal == "SLASH_TARGET" then table.insert(MT.clist.target, string.sub(v, 2)) end
-                if cglobal == "SLASH_CLICK" then table.insert(MT.clist.click, string.sub(v, 2)) end
-                if cglobal == "SLASH_STOPMACRO" then table.insert(MT.clist.stopmacro, string.sub(v, 2)) end
-            end
-        end
-    end
+    if commandListBuilt then return end
+    commandListBuilt = true
+    local cglobal, command, shortest, digit, param, custom
     MT.slashAliases = {
         SLASH_CAST = slashStrings("SLASH_USE"),
         SLASH_CHAT_MODERATOR = slashStrings("SLASH_CHAT_MODERATE"),
@@ -116,8 +103,21 @@ function MT:BuildCommandList()
     for k, v in pairs(_G) do
         if type(v) == "string" then
             if string.sub(k, 1, 6) == "SLASH_" then
+                digit = string.find(k, "%d+$")
+                if digit then
+                    cglobal = string.sub(k, 1, digit - 1)
+                    if cglobal == "SLASH_CASTSEQUENCE" then table.insert(MT.clist.castsequence, string.sub(v, 2)) end
+                    if cglobal == "SLASH_CAST" then table.insert(MT.clist.cast, string.sub(v, 2)) end
+                    if cglobal == "SLASH_USE" then
+                        table.insert(MT.clist.cast, string.sub(v, 2))
+                    end
+                    if cglobal == "SLASH_SCRIPT" then table.insert(MT.clist.script, string.sub(v, 2)) end
+                    if cglobal == "SLASH_CONSOLE" then table.insert(MT.clist.console, string.sub(v, 2)) end
+                    if cglobal == "SLASH_TARGET" then table.insert(MT.clist.target, string.sub(v, 2)) end
+                    if cglobal == "SLASH_CLICK" then table.insert(MT.clist.click, string.sub(v, 2)) end
+                    if cglobal == "SLASH_STOPMACRO" then table.insert(MT.clist.stopmacro, string.sub(v, 2)) end
+                end
                 if not string.find(k, "STOPWATCH_PARAM_") then
-                    digit = string.find(k, "%d+$")
                     if not digit then digit = string.len(k) + 1 end
                     cglobal = string.sub(k, 1, digit - 1)
                     command = escape(string.sub(v, 2))
@@ -541,6 +541,7 @@ end
 
 function MT:ShortenMacro(macrotext)
     if string.len(macrotext) == 0 then return end
+    MT:BuildCommandList()
     local olen = 0
     local mout = {}
     local show, showt, firstc, shows, s2
@@ -740,6 +741,7 @@ end
 function MT:ParseMacro(macrotext)
     if macrotext == "\n" then return macrotext, {} end
     if string.len(macrotext) == 0 then return nil, {} end
+    MT:BuildCommandList()
     local command_verb, options, comment
     local command_objects, conditions, condition_phrases = {}, {}, {}
     local command_object, condition, condition_phrase, condition_string

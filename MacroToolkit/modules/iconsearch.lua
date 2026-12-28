@@ -81,15 +81,13 @@ local refreshPending
 --- @type { use: MT_IconUse, icon: number }[]? # your own uses in the order found, while the own warm-up gathers them
 local ownOrder
 
--- Two warm-ups run in a coroutine, a few ms per frame: after login, the uses that are the same for every character
--- (or the cache the last session saved); once the MacroToolkit frame is first shown, your own uses and the name index.
 --- @type thread? # the running warm-up
 local warmUp
 local warmUpTicker
 local sliceStart
 local sharedDone
 -- set when the MacroToolkit frame is first shown, or the popup opens
-local ownWanted
+local warmUpStarted
 
 -- Every item name in the client's language, from MacroToolkitIcons (data/itemNames_<locale>.lua), already in the shape
 -- searches use, so the own warm-up only decodes arrays and lower-cases the texts. Searches run a plain string.find over
@@ -395,8 +393,7 @@ local function warmUpShared()
     end
 end
 
--- The icon names (MacroToolkitIcons) are only needed by the icon popup, so they load in the warm-up that starts when
--- the MacroToolkit frame is first shown, rather than at login
+-- The icon names (MacroToolkitIcons) are only needed by the icon popup, so they load in the warm-up, rather than at login
 local function loadIconData()
     if not MT.db.profile.useiconlib or C_AddOns.IsAddOnLoaded(ICON_DATA_ADDON) then return end
     local loaded, reason = C_AddOns.LoadAddOn(ICON_DATA_ADDON)
@@ -484,8 +481,7 @@ local function runWarmUp()
         warmUpShared()
         sharedDone = true
     end
-    -- the MacroToolkit frame may have been shown while the shared warm-up ran
-    if ownWanted and not nameIndexReady then warmUpOwn() end
+    if not nameIndexReady then warmUpOwn() end
 end
 
 local function stepWarmUp()
@@ -498,30 +494,26 @@ local function stepWarmUp()
     if not ok then geterrorhandler()(err) end
 end
 
--- the running warm-up picks up ownWanted once the shared part is done, so there is never more than one
 local function startWarmUp()
     if warmUp then return end
+    warmUpStarted = true
     warmUp = coroutine.create(runWarmUp)
     warmUpTicker = C_Timer.NewTicker(0, stepWarmUp)
 end
 
---- Starts gathering the icon search's uses after login, and your own once the MacroToolkit frame is first shown, so
---- the icon popup opens without a hitch.
-function MT:StartIconSearchWarmUp()
-    startWarmUp()
+--- Has the icon search gather its uses once the MacroToolkit frame is first shown, so the icon popup opens without a hitch. Nothing is gathered at login.
+function MT:SetUpIconSearchWarmUp()
     MacroToolkitFrame:HookScript("OnShow", function()
-        if ownWanted then return end
-        ownWanted = true
-        startWarmUp()
+        -- only once: after an error the popup finishes with what was found
+        if not warmUpStarted then startWarmUp() end
     end)
     local frame = CreateFrame("Frame")
     frame:RegisterEvent("PLAYER_LOGOUT")
     frame:SetScript("OnEvent", saveCache)
 end
 
--- the popup opened before the warm-ups finished
+-- the popup opened before the warm-up finished
 local function finishWarmUp()
-    ownWanted = true
     startWarmUp()
     while warmUp do stepWarmUp() end
     -- after an error (already reported) the search works with what was found
