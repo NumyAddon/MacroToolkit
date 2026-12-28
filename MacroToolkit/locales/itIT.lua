@@ -130,8 +130,6 @@ L["exists"] = "exists"
 --Translation missing
 L["Exit vehicle"] = "Exit vehicle"
 --Translation missing
-L["Extend"] = "Extend"
---Translation missing
 L["Extra macros that cannot be used on action bars"] = "Extra macros that cannot be used on action bars"
 --Translation missing
 L["extrabar"] = "extra bar"
@@ -204,10 +202,6 @@ L["Macro shortened by %d character"] = "Macro shortened by %d character"
 L["Macro shortened by %d characters"] = "Macro shortened by %d characters"
 --Translation missing
 L["Macro slots available"] = "Macro slots available"
---Translation missing
-L["Macro Toolkit can only handle tooltip commands up to a maximum of %d characters. Your tooltip will not work as expected unless you shorten it"] = "Macro Toolkit can only handle tooltip commands up to a maximum of %d characters. Your tooltip will not work as expected unless you shorten it"
---Translation missing
-L["Macro Toolkit has found %d orphaned macros. Restore?"] = "Macro Toolkit has found %d orphaned macros. Restore?"
 --Translation missing
 L["Macro Toolkit slash commands"] = "Macro Toolkit slash commands"
 --Translation missing
@@ -323,8 +317,6 @@ L["Restore"] = "Restore"
 --Translation missing
 L["Restore Backup"] = "Restore Backup"
 --Translation missing
-L["Restoring macro"] = "Restoring macro"
---Translation missing
 L["RightButton"] = "right mouse button"
 --Translation missing
 L["Save failed"] = "Save failed"
@@ -398,8 +390,6 @@ L["Toggle helm"] = "Toggle helm"
 --Translation missing
 L["Toolkit"] = "Toolkit"
 --Translation missing
-L["Unextend"] = "Unextend"
---Translation missing
 L["unithasvehicleui"] = "target has a vehicle UI"
 --Translation missing
 L["Unknown parameter"] = "Unknown parameter"
@@ -421,6 +411,4 @@ L["worn"] = "equipped"
 L["You have no more room for macros!"] = "You have no more room for macros!"
 --Translation missing
 L["You will need to log into each of your characters with Macro Toolkit enabled to update Macro Toolkit's copy of that character's macros"] = "You will need to log into each of your characters with Macro Toolkit enabled to update Macro Toolkit's copy of that character's macros"
---Translation missing
-L["Your macro will be truncated to 255 characters. Are you sure?"] = "Your macro will be truncated to 255 characters. Are you sure?"
 

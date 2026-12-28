@@ -76,7 +76,6 @@ L["Enter the name of the slash command"] = "Gebe einen Namen f\195\188r den Slas
 L["Errors font"] = "Errors font"
 L["exists"] = "Existiert"
 L["Exit vehicle"] = "Fahrzeug verlassen."
-L["Extend"] = "Erweitern"
 L["Extra macros that cannot be used on action bars"] = "Extra Makros die nicht in Aktionsleisten verwendet werden k\195\182nnen."
 L["extrabar"] = "Extraleiste"
 L["Flask"] = "Fl\195\164schchen"
@@ -120,10 +119,6 @@ L["Macro name font"] = "Macro name font"
 L["Macro shortened by %d character"] = "Makro um %d Zeichen gek\195\188rzt"
 L["Macro shortened by %d characters"] = "Makro um %d Zeichen gek\195\188rzt"
 L["Macro slots available"] = "Makro Slots verf\195\188gbar"
---Translation missing
-L["Macro Toolkit can only handle tooltip commands up to a maximum of %d characters. Your tooltip will not work as expected unless you shorten it"] = "Macro Toolkit can only handle tooltip commands up to a maximum of %d characters. Your tooltip will not work as expected unless you shorten it"
---Translation missing
-L["Macro Toolkit has found %d orphaned macros. Restore?"] = "Macro Toolkit has found %d orphaned macros. Restore?"
 L["Macro Toolkit slash commands"] = "Macro Toolkit Slash-Befehle"
 --Translation missing
 L["Make all character specific macros available to all characters"] = "Make all character specific macros available to all characters"
@@ -211,8 +206,6 @@ L["Requires a UI reload to take effect"] = "Erfordet einen UI-Reload um wirksam 
 L["Respond to the escape key"] = "Respond to the escape key"
 L["Restore"] = "Wiederherstellen"
 L["Restore Backup"] = "Backup wiederherstellen"
---Translation missing
-L["Restoring macro"] = "Restoring macro"
 L["RightButton"] = "Rechte Maustaste"
 L["Save failed"] = "Speichern fehgeschlagen"
 L["Script saved"] = "Script gespeichert"
@@ -268,8 +261,6 @@ L["Toggle cloak"] = "Unsichtbarkeit umschalten"
 L["Toggle helm"] = "Helm umschalten"
 L["Toolkit"] = true
 --Translation missing
-L["Unextend"] = "Unextend"
---Translation missing
 L["unithasvehicleui"] = "target has a vehicle UI"
 L["Unknown parameter"] = "Unbekannter Parameter"
 L["Unknown parameter causes error"] = "Fehler durch unbekannten Parameter."
@@ -286,5 +277,4 @@ L["worn"] = "equipped"
 L["You have no more room for macros!"] = "Du hast nicht mehr Raum f\195\188r Makros!"
 --Translation missing
 L["You will need to log into each of your characters with Macro Toolkit enabled to update Macro Toolkit's copy of that character's macros"] = "You will need to log into each of your characters with Macro Toolkit enabled to update Macro Toolkit's copy of that character's macros"
-L["Your macro will be truncated to 255 characters. Are you sure?"] = "Dein Makro wird auf 255 Zeichen gek\195\188rzt. Bist du dir sicher?"
 

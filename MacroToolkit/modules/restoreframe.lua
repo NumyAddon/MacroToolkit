@@ -118,7 +118,6 @@ function MT:CreateRestoreFrame()
 			MacroToolkitFrameTab1:Disable()
 			MacroToolkitFrameTab2:Disable()
 			MacroToolkitShorten:Disable()
-			MacroToolkitExtend:Disable()
 			MacroToolkitBackup:Disable()
 			MacroToolkitRestore:Disable()
 			MacroToolkitClear:Disable()
@@ -143,7 +142,6 @@ function MT:CreateRestoreFrame()
 			MacroToolkitEdit:Enable()
 			MacroToolkitDelete:Enable()
 			MacroToolkitShorten:Enable()
-			MacroToolkitExtend:Enable()
 			MacroToolkitBackup:Enable()
 			MacroToolkitClear:Enable()
 			MacroToolkitShare:Enable()
@@ -161,56 +159,24 @@ function MT:CreateRestoreFrame()
 end
 
 function MT:GetBackupTitle(key)
-	local tab = PanelTemplates_GetSelectedTab(MacroToolkitFrame)
-	local var = (tab == 1) and "global" or "char"
-	local backup = (tab == 3) and MT.db.global.ebackups or MT.db[var].backups
-	for _, d in ipairs(backup) do if d.d == key then return d.n end end
-end
-
-local function createextended(name, icon, body, tab)
-	local holder = "#MacroToolkitHolder"
-	CreateMacro(name, icon, holder, tab == 2)
-	local mid, mindex
-	local var = (tab == 1) and "global" or "char"
-	local start = (tab == 1) and 1 or (MAX_ACCOUNT_MACROS + 1)
-	local finish = (tab == 1) and MAX_ACCOUNT_MACROS or (MAX_ACCOUNT_MACROS + MAX_CHARACTER_MACROS)
-	for i, m in pairs(MT.db[var].extended) do
-		if m.body == body then
-			mindex = i
-			break
-		end
-	end
-	mindex = mindex or MT:GetNextIndex()
-	for m = start, finish do
-		local _, _, mbody = GetMacroInfo(m)
-		if mbody == holder then
-			mid = m
-			break
-		end
-	end
-	local securebutton = _G[format("MTSB%d", mindex)]
-	MT:UpdateExtended(start, body, mindex)
-	securebutton:SetAttribute("macrotext", body)
-	local newbody = format("%s %s", MT.click, securebutton:GetName())
-	EditMacro(mid, nil, nil, newbody)
+	for _, d in ipairs(MT:GetBackupList(PanelTemplates_GetSelectedTab(MacroToolkitFrame))) do if d.d == key then return d.n end end
 end
 
 function MT:RestoreBackup()
 	local tab = PanelTemplates_GetSelectedTab(MacroToolkitFrame)
-	local var = (tab == 1 or tab == 3) and "global" or "char"
-	local offset = 1001
-	if tab == 3 then offset = offset + MT:CountExtra() end
-	for i, d in ipairs(MT.db[var].backups) do
+	for i, d in ipairs(MT:GetBackupList(tab)) do
 		if d.d == MT.backup then
 			MT:RefreshPlayerSpellIconInfo()
 			for _, m in ipairs(d.m) do
+				-- an old backup can hold more than a macro runs: extended macros and extra macros went up to 1024 characters
+				local body = MT:TruncateMacroBody(m.body)
 				if tab == 3 then
-					if m.index > 1000 then MT.db.global.extra[offset] = {name = m.name, texture = m.icon, body = m.body} end
-					offset = offset + 1
-					if offset > 1000 + MAX_ACCOUNT_MACROS then break end
-				elseif m.index < 1000 then
-					if strlenutf8(m.body) > 255 then createextended(m.name, m.icon, m.body, tab)
-					else CreateMacro(m.name, m.icon, m.body, m.index > MAX_ACCOUNT_MACROS) end
+					if MT:CountExtra() >= MT.MAX_EXTRA_MACROS then break end
+					local index = MT:GetNextExtraIndex()
+					MT.db.global.extra[index] = {name = m.name, texture = m.icon, body = body}
+					MT:SetExtraMacroText(index, body)
+				else
+					CreateMacro(m.name, m.icon, body, m.index > MAX_ACCOUNT_MACROS)
 				end
 			end
 			MT:MacroFrameUpdate()
@@ -221,12 +187,10 @@ function MT:RestoreBackup()
 end
 
 function MT:DeleteBackup(dd, desc)
-	local tab = PanelTemplates_GetSelectedTab(MacroToolkitFrame)
-	local var = (tab == 1) and "global" or "char"
-	local backup = (tab == 3) and MT.db.global.ebackups or MT.db[var].backups
-	for i, d in ipairs(backup) do
+	local backups = MT:GetBackupList(PanelTemplates_GetSelectedTab(MacroToolkitFrame))
+	for i, d in ipairs(backups) do
 		if d.d == MT.backup then
-			table.remove(MT.db[var].backups, i)
+			table.remove(backups, i)
 			MT:GetLastBackupDate()
 			dd:SetValue("")
 			desc:SetText("")
@@ -243,13 +207,10 @@ end
 
 function MT:GetLastBackupDate()
 	local tab = PanelTemplates_GetSelectedTab(MacroToolkitFrame)
-	local var = (tab == 1) and "global" or "char"
-	if not MT.db[var] then MT.db[var] = {} end
-	if not MT.db.global.ebackups then MT.db.global.ebackups = {} end
-	if not MT.db[var].backups then MT.db[var].backups = {} end
-	local backup = (tab == 3) and MT.db.global.ebackups or MT.db[var].backups
-	local bd = ((tab == 3) and MT.db.global.ebackups.lastbackup or MT.db[var].lastbackup) or _G.NEVER
-	if ((tab == 3) and #MT.db.global.ebackups or #MT.db[var].backups) == 0 then bd = _G.NEVER end
+	local backups = MT:GetBackupList(tab)
+	local bd
+	if tab == 3 then bd = backups.lastbackup else bd = MT.db[(tab == 1) and "global" or "char"].lastbackup end
+	if not bd or #backups == 0 then bd = _G.NEVER end
 	if bd == _G.NEVER then MacroToolkitRestore:Disable()
 	else MacroToolkitRestore:Enable() end
 	MacroToolkitBL:SetText(format("%s: %s", L["Last backup"], bd))

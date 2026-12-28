@@ -53,9 +53,7 @@ local function addCharMacros()
     for m = MAX_ACCOUNT_MACROS + 1, MAX_ACCOUNT_MACROS + numMacros do
         local name, _, body = GetMacroInfo(m)
         local texture = MT:GetPickedMacroIcon(m)
-        if not string.find(body, "MTSB") then
-            MT.db.char.macros[m] = {name = name, icon = string.gsub(string.upper(texture), "INTERFACE\\ICONS\\", ""), body = body}
-        end
+        MT.db.char.macros[m] = {name = name, icon = string.gsub(string.upper(texture), "INTERFACE\\ICONS\\", ""), body = body}
     end
     MT.OptionsFrame:Hide()
     MT.OptionsFrame:Show()
@@ -423,14 +421,6 @@ local interfacePanel = {
                             MT:UpdateInterfaceOptions()
                         end,
                 },
-                extend = {
-                    order = 8,
-                    type = "toggle",
-                    name = L["Extend"],
-                    width = "full",
-                    get = function() return MT.db.profile.visextend end,
-                    set = function(info, value) MT.db.profile.visextend = value; MT:UpdateInterfaceOptions() end,
-                },
                 shorten = {
                     order = 9,
                     type = "toggle",
@@ -780,7 +770,7 @@ local function resetinterface()
 end
 
 function MT:UpdateInterfaceOptions()
-    local buttons = {"Conditions", "OptionsButton", "Custom", "AddScript", "AddSlot", "Crest", "Backup", "Clear", "Share", "Extend", "Shorten", "Bind", "Drake"}
+    local buttons = {"Conditions", "OptionsButton", "Custom", "AddScript", "AddSlot", "Crest", "Backup", "Clear", "Share", "Shorten", "Bind", "Drake"}
     for _, b in ipairs(buttons) do
         local button = _G[format("MacroToolkit%s", b)]
         if MT.db.profile[format("vis%s", string.lower(b))] then button:Show() else button:Hide() end

@@ -31,12 +31,9 @@ local function deleteMacro()
         if k2 then MT:UnbindKey(k2) end
         SaveBindings(GetCurrentBindingSet())
         MT.db.global.extra[tostring(selectedMacro)] = nil
+        MT:SetExtraMacroText(selectedMacro)
         numMacros = MT:CountExtra()
     else
-        if MacroToolkitText.extended then
-            local mindex = MT:GetCurrentIndex()
-            if mindex then MT:DeleteExtended(mindex) end
-        end
         DeleteMacro(selectedMacro)
         numMacros = select(PanelTemplates_GetSelectedTab(MacroToolkitFrame), GetNumMacros())
     end
@@ -625,40 +622,13 @@ function MT:CreateMTFrame()
             end)
     end
 
-    local mtex = CreateFrame("Button", "MacroToolkitExtend", mtframe, "BackdropTemplate,UIPanelButtonTemplate")
-    do
-        mtex:SetSize(80, 22)
-        mtex:SetFrameStrata("HIGH")
-        mtex:SetFrameLevel(lvl)
-        mtex:SetPoint("LEFT", mtdel, "RIGHT", 80, 0)
-        mtex:SetScript("OnClick", function(this) MT:ExtendClick(this) end)
-        local enable = mtex.Enable
-        local disable = mtex.Disable
-        function mtex:SetExtend(extend)
-            if extend then
-                self:SetText(L["Extend"])
-                if not MT.extendedMacrosSupported then
-                    disable(self)
-                    self.Enable = nop
-                end
-            else
-                self:SetText(L["Unextend"])
-                if not MT.extendedMacrosSupported then
-                    enable(self)
-                    self.Enable = enable
-                end
-            end
-        end
-        mtex:SetExtend(true)
-    end
-
     local mtshorten = CreateFrame("Button", "MacroToolkitShorten", mtframe, "BackdropTemplate,UIPanelButtonTemplate")
     do
         mtshorten:SetText(L["Shorten"])
         mtshorten:SetSize(80, 22)
         mtshorten:SetFrameStrata("HIGH")
         mtshorten:SetFrameLevel(lvl)
-        mtshorten:SetPoint("LEFT", mtex, "RIGHT", 00, 0)
+        mtshorten:SetPoint("LEFT", mtdel, "RIGHT", 80, 0)
         mtshorten:SetScript("OnClick",
             function()
                 local mt, c = MT:ShortenMacro(mtmscrollchild:GetText())
@@ -1045,71 +1015,4 @@ function MT:CreateMTFrame()
     MT:SetScale(MT.db.profile.scale)
     tinsert(UISpecialFrames, "MacroToolkitFrame")
     return mtframe
-end
-
-function MT:UpdateIcon(this, justicon)
-    return
-end
-
---local stateCode = [[
---	local command, target, action = strmatch(newstate or "", "^(.*),(.*)>%s*(.*)")
---	if target == "" or target == "target" then target = nil end
---	control:CallMethod("macroEventHandlers", command, target, action)
---	control:CallMethod("updateMacro", command, target, action)
---]]
-
---[[
-local function macroEventHandlers()
-end
-
-local function updateMacro()
-end
-
-local function stateHandlerOnEvent()
-end
-
-local frunction stateHandlerOnUpdate()
-end
-
-local registerStateHandler(frame)
-    local sh = CreateFrame("frame", nil, frame, "SecureHandlerStateTemplate")
-    frame.stateHandler = sh
-
-    sh:RegisterEvent("ACTIONBAR_SLOT_CHANGED")
-    sh:RegisterEvent("BAG_UPDATE_DELAYED")
-    sh:RegisterEvent("CRITERIA_UPDATE")
-    sh:RegisterEvent("MERCHANT_CLOSED")
-    sh:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
-    sh:RegisterEvent("SPELLS_CHANGED")
-    sh:RegisterEvent("UNIT_INVENTORY_CHANGED")
-    sh:RegisterEvent("UPDATE_MACROS")
-    sh:SetScript("OnEvent", )
-
-end
-]]--
-
-function MT:CreateSecureFrames()
-    for b = 1, MAX_ACCOUNT_MACROS + MAX_CHARACTER_MACROS do
-        self:CreateSecureActionButton(b)
-    end
-
-    --extra macros
-    for b = 1001, 1000 + MT.MAX_EXTRA_MACROS do
-        self:CreateSecureActionButton(b)
-    end
-end
-
-function MT:CreateSecureActionButton(index)
-    local frame = CreateFrame("Button", format("MTSB%d", index), nil, "SecureActionButtonTemplate, SecureHandlerBaseTemplate")
-    _G[format("MTSB%d", index)] = _G[format("MTSB%d", index)]
-    frame:SetID(index)
-    frame:SetAttribute("type", "macro")
-    frame:SetAttribute("macrotext", "")
-    frame:SetAttribute("dynamic", false)
-    frame:RegisterForClicks("AnyDown")
-    --[[
-        As of 10.0.2, setting the attribute pressAndHoldAction to 1 will allow you to force it to run on down,
-        regardless of the ActionButtonUseKeyDown CVar. So now we can just `/click [btn:x] btnName 1` and it will work
-    --]]
-    frame:SetAttribute('pressAndHoldAction', '1')
 end

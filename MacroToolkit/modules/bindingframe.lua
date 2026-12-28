@@ -176,8 +176,8 @@ function MT:UnbindKey(keyPressed)
 			local ubtext
 			if string.find(bname, "CLICK MTSB") then
 				local bnum = select(3, string.find(bname, "CLICK MTSB(%d+)"))
-				local mte = MT.db.global.extra[tonumber(bnum)]
-				if mte then ubtext = MT.db.global.extra[tonumber(bnum)].name
+				local mte = MT.db.global.extra[bnum]
+				if mte then ubtext = mte.name
 				else ubtext = "" end
 			elseif string.find(bname, "MACRO %D") then ubtext = string.gsub(bname, "MACRO ", "")
 			else

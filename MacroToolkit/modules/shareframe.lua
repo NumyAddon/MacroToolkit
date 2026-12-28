@@ -17,13 +17,6 @@ function MT:CreateSharePopup()
 	frame:SetPoint("TOP", 0 , -135)
 	frame:SetToplevel(true)
 	frame:SetBackdrop({bgFile="Interface\\DialogFrame\\UI-DialogBox-Background", edgeFile="Interface\\DialogFrame\\UI-DialogBox-Border", tile = "true", tileSize = 32, edgeSize = 32, insets = {left = 11, right = 12, top = 12, bottom = 11}})
-	--[[
-	frame:SetScript("OnKeyDown",
-		function(this, key)
-			if GetBindingFromClick(key) == "TOGGLEGAMEMENU" then this:Hide()
-			elseif GetBindingFromClick(key) == "SCREENSHOT" then RunBinding("SCREENSHOT") end
-		end)
-	]]--
 	frame:Hide()
 
 	frame.title = frame:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
@@ -198,12 +191,12 @@ function MT:ShareMacro(sharetype, channel, player)
 end
 
 local function addmacro(name, texture, body)
+	body = MT:TruncateMacroBody(body)
 	local gm, cm = GetNumMacros()
-	local em = MT:CountExtra()
 	local cs, es
 	if gm == MAX_ACCOUNT_MACROS then
 		if cm == MAX_CHARACTER_MACROS then
-			if em == MAX_ACCOUNT_MACROS then
+			if MT:CountExtra() >= MT.MAX_EXTRA_MACROS then
 				StaticPopupDialogs.MACROTOOLKIT_ALERT.text = L["You have no more room for macros!"]
 				StaticPopupDialogs.MACROTOOLKIT_ALERT.showAlert = 1
 				StaticPopup_Show("MACROTOOLKIT_ALERT")
@@ -211,7 +204,10 @@ local function addmacro(name, texture, body)
 			else es = true end
 		else cs = true end
 	end
-	if es then MT.db.global.extra[1000 + es + 1] = {name = name, texture = texture, body = body}
+	if es then
+		local index = MT:GetNextExtraIndex()
+		MT.db.global.extra[index] = {name = name, texture = texture, body = body}
+		MT:SetExtraMacroText(index, body)
 	else CreateMacro(name, texture, body, cs) end
 	MT:MacroFrameUpdate()
 	StaticPopupDialogs.MACROTOOLKIT_ALERT.text = L["Macro added"]

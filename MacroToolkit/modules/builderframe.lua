@@ -449,7 +449,7 @@ function MT:InsertConditions(conditions)
 	local failed
 	local clen = strlenutf8(conditions)
 	local mlen = strlenutf8(MacroToolkitText:GetText())
-	if not MacroToolkitText.extended then
+	if MacroToolkitFrame.selectedMacro <= 1000 then
 		if clen + mlen > 255 then
 			StaticPopupDialogs["MACROTOOLKIT_TOOLONG"].text = string.format(L["Not enough space. Command requires %d characters (%d available)"], clen, 255 - mlen)
 			StaticPopup_Show("MACROTOOLKIT_TOOLONG")

@@ -271,7 +271,6 @@ function MT:CreateMTPopup()
 			MacroToolkitFrameTab1:Disable()
 			MacroToolkitFrameTab2:Disable()
 			MacroToolkitShorten:Disable()
-			MacroToolkitExtend:Disable()
 			MacroToolkitBackup:Disable()
 			MacroToolkitRestore:Disable()
 			MacroToolkitClear:Disable()
@@ -292,7 +291,6 @@ function MT:CreateMTPopup()
 			MacroToolkitEdit:Enable()
 			MacroToolkitDelete:Enable()
 			MacroToolkitShorten:Enable()
-			MacroToolkitExtend:Enable()
 			MacroToolkitBackup:Enable()
 			MacroToolkitRestore:Enable()
 			MacroToolkitClear:Enable()
@@ -532,11 +530,11 @@ function MT:PopupOkayButtonOnClick()
 		text = string.gsub(text, "\"", "")
 		if MacroToolkitPopup.mode == "new" then
 			if PanelTemplates_GetSelectedTab(MacroToolkitFrame) > 2 then
-				index = MT:GetNextIndex()
-				MT.db.global.extra[tostring(index)] = {name = text, texture = iconTexture, body = ""}
+				index = MT:GetNextExtraIndex()
+				MT.db.global.extra[index] = {name = text, texture = iconTexture, body = ""}
+				MT:SetExtraMacroText(index, "")
 			else
 				index = CreateMacro(text, iconTexture, nil, (MacroToolkitFrame.macroBase > 0))
-				MacroToolkitText.extended = nil
 			end
 		elseif MacroToolkitPopup.mode == "edit" then
 			if PanelTemplates_GetSelectedTab(MacroToolkitFrame) == 3 then

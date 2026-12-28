@@ -93,7 +93,6 @@ L["Errors font"] = "Errors font"
 --Translation missing
 L["exists"] = "exists"
 L["Exit vehicle"] = "\233\155\162\233\150\139\232\188\137\229\133\183"
-L["Extend"] = "\230\147\180\229\177\149"
 --Translation missing
 L["Extra macros that cannot be used on action bars"] = "Extra macros that cannot be used on action bars"
 --Translation missing
@@ -155,10 +154,6 @@ L["Macro shortened by %d character"] = "\229\183\168\233\155\134\231\184\174\231
 L["Macro shortened by %d characters"] = "\229\183\168\233\155\134\231\184\174\231\159\173\228\186\134 %d \229\128\139\229\173\151\231\172\166"
 --Translation missing
 L["Macro slots available"] = "Macro slots available"
---Translation missing
-L["Macro Toolkit can only handle tooltip commands up to a maximum of %d characters. Your tooltip will not work as expected unless you shorten it"] = "Macro Toolkit can only handle tooltip commands up to a maximum of %d characters. Your tooltip will not work as expected unless you shorten it"
---Translation missing
-L["Macro Toolkit has found %d orphaned macros. Restore?"] = "Macro Toolkit has found %d orphaned macros. Restore?"
 L["Macro Toolkit slash commands"] = "Macro Toolkit \231\154\132\230\150\156\230\157\160\229\145\189\228\187\164"
 --Translation missing
 L["Make all character specific macros available to all characters"] = "Make all character specific macros available to all characters"
@@ -255,8 +250,6 @@ L["Requires a UI reload to take effect"] = "Requires a UI reload to take effect"
 L["Respond to the escape key"] = "Respond to the escape key"
 L["Restore"] = "\233\135\141\231\189\174"
 L["Restore Backup"] = "\233\130\132\229\142\159\229\130\153\228\187\189"
---Translation missing
-L["Restoring macro"] = "Restoring macro"
 L["RightButton"] = "\230\187\145\233\188\160\229\143\179\233\141\181"
 L["Save failed"] = "\228\191\157\229\173\152\229\164\177\230\149\151"
 L["Script saved"] = "\228\191\157\229\173\152\232\133\179\230\156\172"
@@ -315,7 +308,6 @@ L["This will remove Macro Toolkit's copy of all your character specific Macros. 
 L["Toggle cloak"] = "\229\136\135\230\143\155\230\150\151\231\175\183"
 L["Toggle helm"] = "\233\161\175\231\164\186\233\160\173\231\155\148"
 L["Toolkit"] = "\229\165\151\228\187\182"
-L["Unextend"] = "\229\143\150\230\182\136\230\147\180\229\177\149"
 --Translation missing
 L["unithasvehicleui"] = "target has a vehicle UI"
 L["Unknown parameter"] = "\230\156\170\231\159\165\229\143\131\230\149\184"
@@ -333,5 +325,4 @@ L["worn"] = "equipped"
 L["You have no more room for macros!"] = "You have no more room for macros!"
 --Translation missing
 L["You will need to log into each of your characters with Macro Toolkit enabled to update Macro Toolkit's copy of that character's macros"] = "You will need to log into each of your characters with Macro Toolkit enabled to update Macro Toolkit's copy of that character's macros"
-L["Your macro will be truncated to 255 characters. Are you sure?"] = "\230\130\168\231\154\132\229\183\168\233\155\134\229\176\135\232\162\171\230\136\170\230\150\183\231\130\186255\229\128\139\229\173\151\231\172\166\227\128\130\228\189\160\231\162\186\229\174\154\229\151\142\239\188\159"
 

@@ -13,20 +13,19 @@ local BreakUpLargeNumbers, DeleteCursorItem, GetContainerNumSlots, UnitAura, Get
 local UseContainerItem, SetCVar, SetRaidTarget, PlaySound, HideUIPanel = UseContainerItem, SetCVar, SetRaidTarget, PlaySound, HideUIPanel
 local PanelTemplates_GetSelectedTab, StaticPopup_Show, SpellBook_GetSpellBookSlot = PanelTemplates_GetSelectedTab, StaticPopup_Show, SpellBook_GetSpellBookSlot
 local CreateFrame, GetBindingText, InCombatLockdown, CursorHasMacro, GetCursorInfo, ClearCursor = CreateFrame, GetBindingText, InCombatLockdown, CursorHasMacro, GetCursorInfo, ClearCursor
-local exFormat = "%s%s%s [btn:1]%s LeftButton 1;[btn:2]%s RightButton 1;[btn:3]%s MiddleButton 1;[btn:4]%s Button4 1;[btn:5]%s Button5 1"
 local MAX_ACCOUNT_MACROS = MAX_ACCOUNT_MACROS or Constants.MacroConsts.MAX_ACCOUNT_MACROS
 local MAX_CHARACTER_MACROS = MAX_CHARACTER_MACROS or Constants.MacroConsts.MAX_CHARACTER_MACROS
 
 local ChatEdit_InsertLink = ChatFrameUtil and ChatFrameUtil.InsertLink or ChatEdit_InsertLink
 local SendChatMessage = C_ChatInfo and C_ChatInfo.SendChatMessage or SendChatMessage
 
--- "extended" macros will no longer work beyond the 255 character limit, so we won't support extending macros, only un-extending them
-MT.extendedMacrosSupported = select(4, GetBuildInfo()) == 40400; -- right now, only cata 4.4.0 supports extended macros
-
 local NUM_MACROS_PER_ROW = 6
+-- what a macro slot holds, and what a secure button's macrotext runs
+local MAX_MACRO_CHARACTERS = 255
+--- @type table<number, string|false> extra macro texts to give to their buttons once combat ends, false for a macro that is gone
+local pendingExtraMacroText = {}
 
 MT.Spells = {}
-MT.orphans = {}
 MT.defaults = {
     profile = {
         override = false,
@@ -38,7 +37,7 @@ MT.defaults = {
         viscondtions = true, visoptionsbutton = true, viscustom = true, hidepopup = false,
         visaddscript = true, visaddslot = true, viscrest = false,
         visbackup = true, visclear = true, visshare = true, useiconlib = true,
-        visextend = true, viserrors = true, vismacrobox = true,
+        viserrors = true, vismacrobox = true,
         visshorten = true, visbind = true, visdrake = false,
         --escape = true,
         confirmdelete = true,
@@ -48,8 +47,8 @@ MT.defaults = {
         fonts = {edfont = "Friz Quadrata TT", edsize = 10, errfont = "Friz Quadrata TT", errsize = 10,
             mfont = "Friz Quadrata TT", mifont = "Friz Quadrata TT", misize = 10},
     },
-    global = {custom = {}, extended = {}, extra = {}, allcharmacros = true},
-    char = {extended = {}, wodupgrade = false, macros = {}},
+    global = {custom = {}, extra = {}, allcharmacros = true},
+    char = {wodupgrade = false, macros = {}},
 }
 
 local function showtoolkit()
@@ -57,37 +56,6 @@ local function showtoolkit()
     if MT.MTSF then ignore = ignore or MT.MTSF:IsShown() end
     if MT.MTBF then ignore = ignore or MT.MTBF:IsShown() end
     if not ignore then MTF:Show() end
-end
-
-local function getExMacroIndex(ext)
-    for mi = 1, MAX_ACCOUNT_MACROS + MAX_CHARACTER_MACROS do
-        local name, icon, body = GetMacroInfo(mi)
-        if name then
-            local index = select(3, string.find(body, "MTSB(%d+)"))
-            if (index or 0) == ext then return mi end
-        end
-    end
-end
-
-function MT:GetExMacroIndex(ext) return getExMacroIndex(ext) end
-
-local function cleanMacros()
-    local delmacros = {}
-    local dm = 1
-    if not MT.db.char.macros then return end
-    for i, m in pairs(MT.db.char.macros) do
-        if string.find(m.body, "MacroToolkitSecureButton") then
-            delmacros[dm] = i
-            dm = dm + 1
-        end
-    end
-    for a = 1, dm do MT.db.char.macros[a] = nil end
-end
-
-local function countTables(tablein)
-    local ts = 0
-    for t, e in pairs(tablein) do ts = ts + 1 end
-    return ts
 end
 
 function MT:eventHandler(this, event, arg1, ...)
@@ -162,102 +130,26 @@ function MT:eventHandler(this, event, arg1, ...)
         MT:CreateOptions()
         MTF = MT:CreateMTFrame()
         MT:SetMacros(true)
-        MT:CreateSecureFrames()
-        --upgrade extended macro variables
-        MT:CorrectExtendedMacros()
         MT.db.char.classFile = select(2, UnitClass('player'))
-
-        if #MT.db.global.extra > 0 then
-            for i, e in pairs(MT.db.global.extra) do
-                if i < 1000 then
-                    --upgrade macro numbering for WoD
-                    MT.global.extra[tostring(tonumber(i) * 10)] = MT.global.extra[i]
-                    MT.global.extra[i] = nil
-                end
-            end
-        end
-
-        if MT.db.global.extended then
-            if not type(MT.db.global.extended["1"]) == "table" then
-                for i, e in pairs(MT.db.global.extended) do
-                    local index = getExMacroIndex(i)
-                    local name, icon = GetMacroInfo(index)
-                    MT.db.global.extended[i] = {name = name, icon = string.gsub(string.upper(icon), "INTERFACE\\ICONS\\", ""), body = e}
-                end
-                if MacroToolkitDB.char then
-                    for ch, chd in pairs(MacroToolkitDB.char) do
-                        if chd.extended then
-                            for i, e in pairs(chd.extended) do MacroToolkitDB.char[ch].extended[i] = {name = "", icon = "", body = e} end
-                        end
-                    end
-                end
-            end
-        end
-        if MT.db.char.extended then
-            if not type(MT.db.char.extended["1"]) == "table" then
-                for i, e in pairs(MT.db.char.extended) do
-                    local index = getExMacroIndex(i)
-                    local name, icon = GetMacroInfo(index)
-                    MT.db.char.extended[i].name = name
-                    MT.db.char.extended[i].icon = string.gsub(string.upper(icon), "INTERFACE\\ICONS\\", "")
-                end
-            end
-        end
+        MT:MoveExtraBackups()
+        MT:ConvertExtendedMacros()
         if MT.db.global.allcharmacros then
             local numMacros = select(2, GetNumMacros())
             MT.db.char.macros = {}
             for m = MAX_ACCOUNT_MACROS + 1, MAX_ACCOUNT_MACROS + numMacros do
                 local name, _, body = GetMacroInfo(m)
                 local texture = MT:GetPickedMacroIcon(m)
-                if not string.find(body, "MTSB") then
-                    MT.db.char.macros[m] = {name = name, icon = string.gsub(string.upper(texture), "INTERFACE\\ICONS\\", ""), body = body}
-                end
+                MT.db.char.macros[m] = {name = name, icon = string.gsub(string.upper(texture), "INTERFACE\\ICONS\\", ""), body = body}
             end
         end
-        --if #MT.db.global.extended > 0 then
-        if countTables(MT.db.global.extended) > 0 then
-            for i, e in pairs(MT.db.global.extended) do
-                _G[format("MTSB%d", i)]:SetAttribute("macrotext", e.body)
-                _G[format("MTSB%d", i)]:SetAttribute("dynamic", MT:IsDynamic(getExMacroIndex(i)))
-                MT:UpdateIcon(_G[format("MTSB%d", i)])
+        for index, extra in pairs(MT.db.global.extra) do
+            -- from when an extra macro could be 1024 characters; a secure button no longer runs that much
+            local body = extra.body or ""
+            extra.body = MT:TruncateMacroBody(body)
+            if extra.body ~= body then
+                DEFAULT_CHAT_FRAME:AddMessage(format("|cff99cce6Macro Toolkit:|r %s", format(L["%s was longer than %d characters and has been cut off"], extra.name, MAX_MACRO_CHARACTERS)))
             end
-        end
-        --if #MT.db.char.extended > 0 then
-        if countTables(MT.db.char.extended) > 0 then
-            for i, e in pairs(MT.db.char.extended) do
-                _G[format("MTSB%d", i)]:SetAttribute("macrotext", e.body)
-                _G[format("MTSB%d", i)]:SetAttribute("dynamic", MT:IsDynamic(getExMacroIndex(i)))
-                MT:UpdateIcon(_G[format("MTSB%d", i)])
-                --check for orphaned macro
-                local found = false
-                for om = MAX_ACCOUNT_MACROS + 1, MAX_CHARACTER_MACROS + MAX_ACCOUNT_MACROS do
-                    local n, t, b = GetMacroInfo(om)
-                    --local index = select(3, string.find(b, "MTSB(%d+)"))
-                    if n then if string.find(b, format("MTSB%d", i)) then found = true end end
-                end
-                if not found then tinsert(MT.orphans, i) end
-            end
-            --[[
-            if #MT.orphans > 0 then
-                local d = StaticPopupDialogs.MACROTOOLKIT_DELETEBACKUP
-                d.text = format(L["Macro Toolkit has found %d orphaned macros. Restore?"], #MT.orphans)
-                d.OnAccept = function()
-                    for _, m in ipairs(MT.orphans) do
-                        DEFAULT_CHAT_FRAME:AddMessage(format("|cff99cce6%s:|r%s", L["Restoring macro"], MT.db.char.extended[tostring(m)].name))
-                        MT:ExtendMacro(false, MT.db.char.extended[tostring(m)].body, tostring(m), true)
-                    end
-                end
-                d.OnCancel = function() for _, m in ipairs(MT.orphans) do MT.db.char.extended[tostring(m)] = nil end end
-                StaticPopup_Show("MACROTOOLKIT_DELETEBACKUP")
-            end
-            --]]
-        end
-        --if #MT.db.global.extra > 0 then
-        if countTables(MT.db.global.extra) > 0 then
-            for i, e in pairs(MT.db.global.extra) do
-
-                _G[format("MTSB%d", i)]:SetAttribute("macrotext", e.body)
-            end
+            MT:SetExtraMacroText(index, extra.body)
         end
         if not MT.db.profile.usecolours then MacroToolkitFauxScrollFrame:Hide() end
         if not MT.db.profile.viserrors then
@@ -270,15 +162,121 @@ function MT:eventHandler(this, event, arg1, ...)
         MT.AC:RegisterComm("MacroToolkit", function(...) MT:ReceiveMacro(...) end)
         -- the icon search's data, MacroToolkitIcons included, loads once the frame is first shown, see iconsearch.lua
         MT:SetUpIconSearchWarmUp()
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        MT.frame:UnregisterEvent(event)
+        MT:ConvertExtendedMacros()
+        for index, body in pairs(pendingExtraMacroText) do MT:SetExtraMacroText(index, body or nil) end
+        wipe(pendingExtraMacroText)
+    end
+end
+
+--- Cuts a macro body down to what a macro slot holds. The cut is at the last line break that fits, where there is one:
+--- half a line could be another command.
+function MT:TruncateMacroBody(body)
+    if strlenutf8(body) <= MAX_MACRO_CHARACTERS then return body end
+    local characters, bytes = 0, 0
+    for character in string.gmatch(body, "[^\128-\191][\128-\191]*") do
+        if characters == MAX_MACRO_CHARACTERS then break end
+        characters = characters + 1
+        bytes = bytes + string.len(character)
+    end
+    local cut = string.sub(body, 1, bytes)
+    if string.sub(body, bytes + 1, bytes + 1) == "\n" then return cut end
+    local wholeLines = string.match(cut, "^(.*)\n")
+    return (wholeLines and wholeLines ~= "") and wholeLines or cut
+end
+
+--- Extended macros are dead. This "unextends" remaining macros
+function MT:ConvertExtendedMacros()
+    local accountTexts, characterTexts = MT.db.global.extended, MT.db.char.extended
+    if not (accountTexts or characterTexts) then return end
+    if InCombatLockdown() then
+        MT.frame:RegisterEvent("PLAYER_REGEN_ENABLED")
+        return
+    end
+    -- without any macro the macros may not have loaded yet: keep the stored texts for the next login
+    local numAccountMacros, numCharacterMacros = GetNumMacros()
+    if numAccountMacros + numCharacterMacros == 0 then return end
+    for slot = 1, MAX_ACCOUNT_MACROS + MAX_CHARACTER_MACROS do
+        local name, _, body = GetMacroInfo(slot)
+        if body then
+            local index = tonumber(string.match(body, "MTSBP?(%d+)") or string.match(body, "MacroToolkitSecureButton(%d+)"))
+            -- a higher number is an extra macro's button, which the user's own macro clicks
+            if index and index <= MAX_ACCOUNT_MACROS + MAX_CHARACTER_MACROS then
+                local key = tostring(index)
+                local stored = (accountTexts and accountTexts[key]) or (characterTexts and characterTexts[key])
+                if stored and stored.body then
+                    local newBody = MT:TruncateMacroBody(stored.body)
+                    EditMacro(slot, nil, nil, newBody)
+                    if newBody ~= stored.body then
+                        DEFAULT_CHAT_FRAME:AddMessage(format("|cff99cce6Macro Toolkit:|r %s", format(L["%s was longer than %d characters and has been cut off"], name, MAX_MACRO_CHARACTERS)))
+                    end
+                end
+            end
+        end
+    end
+    MT.db.global.extended = nil
+    MT.db.char.extended = nil
+end
+
+--- Gives an extra macro's text to its secure button. The button is named after the macro's index, MTSB1001 and up,
+--- because key bindings and /click lines refer to it by that name. It is made when its macro first needs one, and
+--- stays for the next macro that gets the same index. In combat the text is set once combat ends.
+--- @param index number|string
+--- @param body string? nil when the macro is gone
+function MT:SetExtraMacroText(index, body)
+    index = tonumber(index)
+    if InCombatLockdown() then
+        pendingExtraMacroText[index] = body or false
+        MT.frame:RegisterEvent("PLAYER_REGEN_ENABLED")
+        return
+    end
+    local name = format("MTSB%d", index)
+    local button = _G[name]
+    if not button then
+        if not body then return end
+        button = CreateFrame("Button", name, nil, "SecureActionButtonTemplate, SecureHandlerBaseTemplate")
+        button:SetID(index)
+        button:SetAttribute("type", "macro")
+        button:RegisterForClicks("AnyDown")
+        -- as of 10.0.2 this makes the button act on key down, whatever the ActionButtonUseKeyDown CVar says
+        button:SetAttribute("pressAndHoldAction", "1")
+    end
+    button:SetAttribute("macrotext", body or "")
+end
+
+--- @return string index the lowest index no extra macro uses, as the key into db.global.extra
+function MT:GetNextExtraIndex()
+    for index = 1001, 1000 + MT.MAX_EXTRA_MACROS do
+        if not MT.db.global.extra[tostring(index)] then return tostring(index) end
+    end
+    return tostring(1000 + MT.MAX_EXTRA_MACROS)
+end
+
+--- @param tab number 1 for the account's macros, 2 for the character's, 3 for the extra macros
+--- @return table backups that tab's backups, oldest first
+function MT:GetBackupList(tab)
+    local db = (tab == 2) and MT.db.char or MT.db.global
+    local key = (tab == 3) and "ebackups" or "backups"
+    if not db[key] then db[key] = {} end
+    return db[key]
+end
+
+--- Backups of the extra macros used to be saved among the account's backups, where the extra tab never listed them.
+function MT:MoveExtraBackups()
+    local backups = MT.db.global.backups
+    if not backups then return end
+    for i = #backups, 1, -1 do
+        local first = backups[i].m and backups[i].m[1]
+        if first and first.index > 1000 then
+            table.insert(MT:GetBackupList(3), 1, table.remove(backups, i))
+        end
     end
 end
 
 function MT:GetBackups()
-    local tab = PanelTemplates_GetSelectedTab(MTF)
-    local var = (tab == 1) and "global" or "char"
-    local backup = (tab == 3) and MT.db.global.ebackups or MT.db[var].backups
     local blist = {}
-    for _, d in ipairs(backup) do blist[d.d] = d.d end
+    for _, d in ipairs(MT:GetBackupList(PanelTemplates_GetSelectedTab(MTF))) do blist[d.d] = d.d end
     return blist
 end
 
@@ -290,12 +288,9 @@ function MT:ClearAllMacros()
         for m = mend, mstart, -1 do
             DeleteMacro(m)
             MT:MacroFrameUpdate()
-            _G[format("MTSB%d", m)]:SetAttribute("macrotext", "")
-            _G[format("MTSB%d", m)]:SetAttribute("dynamic", false)
         end
-        local var = (tab == 1) and "global" or "char"
-        MT.db[var].extended = {}
     else
+        for index in pairs(MT.db.global.extra) do MT:SetExtraMacroText(index) end
         MT.db.global.extra = {}
         MT:MacroFrameUpdate()
     end
@@ -474,7 +469,7 @@ function MT:FormatMacro(macrotext)
     if macrotext == "" then return "", "" end
     local lines = {strsplit("\n", macrotext)}
     local mout, eout = "", ""
-    if not MT.extendedMacrosSupported and macrotext:len() > 255 then
+    if macrotext:len() > MAX_MACRO_CHARACTERS then
         eout = L["Extended macros are no longer supported in this version of WoW. Please shorten your macro."] .. "\n"
     end
     for n, l in ipairs(lines) do
@@ -490,201 +485,16 @@ function MT:FormatMacro(macrotext)
     return mout, eout
 end
 
-function MT:UpdateExtended(index, body, mindex)
-    local var = (index > MAX_ACCOUNT_MACROS) and "char" or "global"
-    local mindex = tostring(mindex)
-    if not MT.db[var].extended then MT.db[var].extended = {} end
-    local name = GetMacroInfo(index)
-    local icon = MT:GetPickedMacroIcon(index)
-    MT.db[var].extended[mindex] = {name = name, icon = string.gsub(string.upper(icon), "INTERFACE\\ICONS\\", ""), body = body}
-end
-
-function MT:DeleteExtended(index)
-    local var = (MTF.selectedMacro > MAX_ACCOUNT_MACROS) and "char" or "global"
-    index = tostring(index)
-    MT.db[var].extended[index] = nil
-end
-
-function MT:ExtendClick(this)
-    MTF.textChanged = true
-    if not MacroToolkitText.extended then MT:ExtendMacro()
-    else MT:UnextendMacro() end
-end
-
-function MT:GetNextIndex()
-    local tab = PanelTemplates_GetSelectedTab(MTF)
-    local index = (tab == 2) and (MAX_ACCOUNT_MACROS + 1) or 1
-    local mstart, mend = index, (tab == 2) and (MAX_ACCOUNT_MACROS + MAX_CHARACTER_MACROS) or MAX_ACCOUNT_MACROS
-    if tab == 3 then
-        index = 1001
-        mstart = 1001
-        mend = 1000 + MT.MAX_EXTRA_MACROS
-    end
-    for m = mstart, mend do
-        local var = (m > MAX_ACCOUNT_MACROS) and "char" or "global"
-        local ex = (tab == 3) and MT.db.global.extra or MT.db[var].extended
-        if not ex[tostring(m)] then index = m; break end
-    end
-    return tostring(index)
-end
-
-function MT:GetCurrentIndex(extra)
-    if not MTF.selectedMacro then return end
-    if not MacroToolkitText.extended then return end
-    local body = select(3, GetMacroInfo(MTF.selectedMacro))
-    local index = select(3, string.find(body, "MTSB(%d+)"))
-    return index
-end
-
-local function checktooltip(showtooltip, body)
-    if showtooltip then
-        if showtooltip == MT.SHOWTOOLTIP_META then
-            local _, _, firstspell = MT:ShortenMacro(body)
-            if firstspell then showtooltip = string.format("%s %s", MT.SHOWTOOLTIP_META, firstspell) end
-        end
-    end
-    return showtooltip
-end
-
-function MT:ExtendMacro(save, macrobody, idx, exists)
-    local body = macrobody or MacroToolkitText:GetText()
-    local index = save and MT:GetCurrentIndex() or MT:GetNextIndex()
-    local securebutton = _G[format("MTSB%d", exists and idx or index)]
-    local showtooltip = select(3, string.find(body, "(#showtooltip.-)\n"))
-    local show = select(3, string.find(body, "(#show .-)\n"))
-    showtooltip = checktooltip(showtooltip, body)
-    if showtooltip then
-        local characterLimit, longestExtendedMacroLength, newLineLength = 255, 143, 1
-        local showtooltipLimit = (characterLimit - longestExtendedMacroLength - newLineLength)
-        if strlenutf8(showtooltip) > showtooltipLimit then
-            StaticPopupDialogs["MACROTOOLKIT_TOOLONG"].text = format(
-                L["Macro Toolkit can only handle tooltip commands up to a maximum of %d characters. Your tooltip will not work as expected unless you shorten it"],
-                showtooltipLimit
-            )
-            StaticPopup_Show("MACROTOOLKIT_TOOLONG")
-            showtooltip = nil
-        end
-    end
-    if showtooltip then showtooltip = format("%s\n", showtooltip) else showtooltip = "" end
-    if show then show = format("%s\n", show) else show = "" end
-
-    if not exists then
-        MT:UpdateExtended(idx or MTF.selectedMacro, body, index)
-        securebutton:SetAttribute("macrotext", body)
-        securebutton:SetAttribute("dynamic", MT:IsDynamic(idx or MTF.selectedMacro))
-    end
-    --modified 15/12/13 - need to ensure button info is passed to the secure frame
-    --local newbody = format("%s%s%s %s", showtooltip, show, MT.click, securebutton:GetName())
-    local n = format("MTSB%d", exists and idx or index)
-    local newbody = format(exFormat, showtooltip, show, MT.click, n, n, n, n, n)
-    if not idx then
-        MacroToolkitText.extended = true
-        _G[format("MacroToolkitButton%d", (MTF.selectedMacro - MTF.macroBase))].extended = true
-    end
-    if exists then CreateMacro(MT.db.char.extended[idx].name, MT.db.char.extended[idx].icon, newbody, tonumber(idx) > MAX_ACCOUNT_MACROS)
-    else EditMacro(idx or MTF.selectedMacro, nil, nil, newbody) end
-    if not save and not idx and not exists then
-        MacroToolkitExtend:SetExtend(false)
-        MacroToolkitText:GetScript("OnTextChanged")(MacroToolkitText)
-        MT:UpdateCharLimit()
-    end
-    return n
-end
-
---function to modify any extended macro created prior to the fix that passes
---button information to the secure button frames
-function MT:CorrectExtendedMacros()
-    --if MT.db.profile.extendedcorrected then return end
-    --MT.db.profile.extendedcorrected = true
-
-    cleanMacros()
-    --fix macros
-    for m = 1, MAX_ACCOUNT_MACROS + MAX_CHARACTER_MACROS do
-        local body = select(3, GetMacroInfo(m))
-        if body then
-            if string.find(body, format("%s MacroToolkitSecureButton%%d+", MT.click)) then
-                local b = format("MTSB%d", string.match(body, "MacroToolkitSecureButton(%d+)"))
-                local showtooltip = select(3, string.find(body, "(#showtooltip.-)\n"))
-                local show = select(3, string.find(body, "(#show .-)\n"))
-                if showtooltip then showtooltip = format("%s\n", showtooltip) else showtooltip = "" end
-                if show then show = format("%s\n", show) else show = "" end
-                local newbody = format(exFormat, showtooltip, show, MT.click, b, b, b, b, b)
-                EditMacro(m, nil, nil, newbody)
-            end
-            -- upgrade for the 10.0.0 /click workaround - updated to 10.0.2 pain
-            if string.find(body, format("%s %sMTSBP?%%d+", MT.click, '%[btn:1%]')) then
-                local b = format("MTSB%d", string.match(body, "MTSBP?(%d+)"))
-                local showtooltip = select(3, string.find(body, "(#showtooltip.-)\n"))
-                local show = select(3, string.find(body, "(#show .-)\n"))
-                if showtooltip then showtooltip = format("%s\n", showtooltip) else showtooltip = "" end
-                if show then show = format("%s\n", show) else show = "" end
-                local newbody = format(exFormat, showtooltip, show, MT.click, b, b, b, b, b)
-                EditMacro(m, nil, nil, newbody)
-            end
-        end
-    end
-
-    --fix bindings
-    if MT.db.global.extra then
-        for i, b in pairs(MT.db.global.extra) do
-            local keybind1, keybind2 = GetBindingKey(format("CLICK MacroToolkitSecureButton%d:LeftButton", i))
-            if keybind1 or keybind2 then
-                local newcommand = format("CLICK MTSB%d:LeftButton", i)
-                if keybind1 then SetBinding(keybind1, newcommand) end
-                if keybind2 then SetBinding(keybind2, newcommand) end
-            end
-        end
-    end
-end
-
-local function unextend(body)
-    local mbody = select(3, GetMacroInfo(MTF.selectedMacro))
-    local mindex = select(3, string.find(mbody, "MTSBP?(%d+)"))
-    local securebutton = _G[format("MTSB%d", mindex)]
-    MT:DeleteExtended(mindex)
-    securebutton:SetAttribute("macrotext", "")
-    securebutton:SetAttribute("dynamic", false)
-    MacroToolkitText.extended = nil
-    _G[format("MacroToolkitButton%d", (MTF.selectedMacro - MTF.macroBase))].extended = nil
-    MacroToolkitExtend:SetExtend(true)
-    EditMacro(MTF.selectedMacro, nil, nil, body)
-    MT:MacroFrameUpdate()
-    MT:UpdateCharLimit()
-end
-
-function MT:UnextendMacro()
-    local body = MacroToolkitText:GetText()
-    if strlenutf8(body) > 255 then
-        StaticPopupDialogs.MACROTOOLKIT_DELETEBACKUP.text = L["Your macro will be truncated to 255 characters. Are you sure?"]
-        StaticPopupDialogs.MACROTOOLKIT_DELETEBACKUP.OnAccept = function() unextend(string.sub(body, 1, 255)) end
-        StaticPopup_Show("MACROTOOLKIT_DELETEBACKUP")
-    else unextend(body) end
-end
-
-function MT:GetExtendedBody(index, tab)
-    local var = (tab == 1) and "global" or "char"
-    if not MT.db[var].extended then return ""
-    elseif not MT.db[var].extended[index] then return ""
-    else return MT.db[var].extended[index].body end
-end
-
 function MT:UpdateCharLimit()
     if not MTF.selectedMacro then return end
-    local extended = MacroToolkitText.extended
     local dct = MacroToolkitText:GetText()
     local chars = strlenutf8(dct)
-    local limit = extended and MT.extendedMacrosSupported and 1024 or 255
-    if MTF.selectedMacro > 1000 or extended then
-        if chars > 1024 then
-            local ft = string.sub(dct, 1, 1024)
-            MacroToolkitText:SetText(ft)
-        end
-    elseif chars > 255 and not extended then
-        local ft = string.sub(dct, 1, 255)
-        MacroToolkitText:SetText(ft)
+    if chars > MAX_MACRO_CHARACTERS then
+        dct = string.sub(dct, 1, MAX_MACRO_CHARACTERS)
+        MacroToolkitText:SetText(dct)
+        chars = strlenutf8(dct)
     end
-    local color = (chars > limit) and "|cffff0000" or "|cffffffff"
-    MacroToolkitLimit:SetFormattedText(color .. L["%d of %d characters used"], chars, limit)
+    MacroToolkitLimit:SetFormattedText("|cffffffff" .. L["%d of %d characters used"], chars, MAX_MACRO_CHARACTERS)
 end
 
 function MT:UpdateErrors(errortext)
@@ -743,7 +553,7 @@ function MT:MacroFrameUpdate()
                     if tonumber(i) > MAX_ACCOUNT_MACROS then
                         local mname = (exm.name == "") and "xxx" or exm.name
                         local micon = (exm.icon == "") and "INV_MISC_QUESTIONMARK" or exm.icon
-                        table.insert(exmacros, {name = mname, texture = micon, body = exm.body, extended = true})
+                        table.insert(exmacros, {name = mname, texture = micon, body = exm.body})
                         numMacros = numMacros + 1
                     end
                 end
@@ -803,19 +613,7 @@ function MT:MacroFrameUpdate()
                     macroButton:OnClick()
                     if tab < 4 then MacroToolkitSelMacroName:SetText(name)
                     else MacroToolkitCSelMacroName:SetText(name) end
-                    local index
-                    if body then _, _, index = string.find(body, "MTSBP?(%d+)") end
-                    if index then
-                        body = MT:GetExtendedBody(index, tab)
-                        MacroToolkitText.extended = true
-                        MacroToolkitExtend:SetExtend(false)
-                        macroButton.extended = true
-                        if MT.db.profile.visextend then MacroToolkitExtend:Show() end
-                        MacroToolkitSelMacroButton:SetScript("OnClick", function(this) MT:SelOnClick(this) end)
-                    elseif tab == 3 then
-                        MacroToolkitText.extended = true
-                        macroButton.extended = true
-                        MacroToolkitExtend:Hide()
+                    if tab == 3 then
                         MacroToolkitSelMacroButton:SetScript("OnClick", function(this) this:SetChecked(false) end)
                         if not (k1 or k2) then MacroToolkitLimit:SetText(_G.NOT_BOUND)
                         else
@@ -823,10 +621,6 @@ function MT:MacroFrameUpdate()
                             elseif k2 then MacroToolkitLimit:SetText(GetBindingText(k2, "KEY_")) end
                         end
                     else
-                        MacroToolkitText.extended = nil
-                        macroButton.extended = nil
-                        MacroToolkitExtend:SetExtend(true)
-                        if MT.db.profile.visextend then MacroToolkitExtend:Show() end
                         MacroToolkitSelMacroButton:SetScript("OnClick", function(this) MT:SelOnClick(this) end)
                     end
                     body = body or ""
@@ -857,7 +651,6 @@ function MT:MacroFrameUpdate()
                         MacroToolkitCSelMacroButton.Icon:SetTexture(texture)
                     end
                 else macroButton:SetChecked(false) end
-                if tab == 4 then macroButton.extended = exmacros[i].extended end
             else
                 macroButton:SetChecked(false)
                 if tab == 3 then macroButton.extra = 1000 + i end
@@ -874,7 +667,6 @@ function MT:MacroFrameUpdate()
         MT:ShowDetails()
         MacroToolkitDelete:Enable()
         MacroToolkitShorten:Enable()
-        MacroToolkitExtend:Enable()
         MacroToolkitBackup:Enable()
         MacroToolkitShare:Enable()
         MacroToolkitBind:Enable()
@@ -883,7 +675,6 @@ function MT:MacroFrameUpdate()
         MT:HideDetails()
         MacroToolkitDelete:Disable()
         MacroToolkitShorten:Disable()
-        MacroToolkitExtend:Disable()
         MacroToolkitBackup:Disable()
         MacroToolkitShare:Disable()
         MacroToolkitBind:Disable()
@@ -900,7 +691,6 @@ function MT:MacroFrameUpdate()
             MacroToolkitEdit:Disable()
             MacroToolkitDelete:Disable()
             MacroToolkitShorten:Disable()
-            MacroToolkitExtend:Disable()
             MacroToolkitBackup:Disable()
             MacroToolkitClear:Disable()
             MacroToolkitShare:Disable()
@@ -910,7 +700,6 @@ function MT:MacroFrameUpdate()
             MacroToolkitEdit:Enable()
             MacroToolkitDelete:Enable()
             MacroToolkitShorten:Enable()
-            MacroToolkitExtend:Enable()
             MacroToolkitBackup:Enable()
             MacroToolkitClear:Enable()
             MacroToolkitShare:Enable()
@@ -922,7 +711,6 @@ function MT:MacroFrameUpdate()
     if not MTF.selectedMacro then
         MacroToolkitDelete:Disable()
         MacroToolkitShorten:Disable()
-        MacroToolkitExtend:Disable()
         MacroToolkitShare:Disable()
         MacroToolkitBind:Disable()
     end
@@ -1013,20 +801,6 @@ function MT:MacroButtonOnClick(this, button)
             local name, _, body = GetMacroInfo(mid)
             local texture = MT:GetPickedMacroIcon(mid)
             texture = string.gsub(string.upper(texture), "INTERFACE\\ICONS\\", "")
-            local s, e, index = string.find(body, "MTSB(%d+)")
-            if s then
-                local bg, bc, ni = MT.db.global.extended[index], MT.db.char.extended[index]
-                if bg and tab == 2 then
-                    ni = MT:GetNextIndex()
-                    MT.db.char.extended[ni] = bg
-                    MT.db.global.extended[index] = nil
-                elseif bc and tab == 1 then
-                    ni = MT:GetNextIndex()
-                    MT.db.global.extended[ni] = bc
-                    MT.db.char.extended[index] = nil
-                end
-                body = string.gsub(body, "MTSB%d+", format("MTSB%d", ni)) -- ticket 67
-            end
             CreateMacro(name, texture, body, tab == 2)
             MT:MacroFrameUpdate()
             DeleteMacro(mid)
@@ -1037,7 +811,6 @@ function MT:MacroButtonOnClick(this, button)
             MT:MacroFrameUpdate()
         end
     end
-    MacroToolkitText.extended = button.extended
     MT:MacroFrameUpdate()
     if MT.MTPF then MT.MTPF:Hide() end
     MacroToolkitText:ClearFocus()
@@ -1063,15 +836,6 @@ function MT:ShowDetails()
     MacroToolkitSelBg:Show()
     MacroToolkitSelMacroButton:Show()
     MacroToolkitShorten:Enable()
-    MacroToolkitExtend:Enable()
-end
-
-function MT:IsDynamic(index)
-    if not index then return false end
-    local icon = MT:GetPickedMacroIcon(index)
-    if type(icon) == "number" then return icon == MT.DYNAMIC_MACRO_ICON end
-    if not icon or icon == "" then return false end
-    return strlower(icon) == "interface\\icons\\inv_misc_questionmark"
 end
 
 function MT:SaveMacro()
@@ -1085,13 +849,8 @@ function MT:SaveMacro()
             if not MT.db.global.extra then MT.db.global.extra = {} end
             if not MT.db.global.extra[tostring(MTF.selectedMacro)] then MT.db.global.extra[tostring(MTF.selectedMacro)] = {} end
             MT.db.global.extra[tostring(MTF.selectedMacro)].body = MacroToolkitText:GetText()
-            _G[format("MTSB%d", MTF.selectedMacro)]:SetAttribute("macrotext", MacroToolkitText:GetText())
-        else
-            if MacroToolkitText.extended then
-                local n = MT:ExtendMacro(true)
-                MT:UpdateIcon(_G[n])
-            else EditMacro(MTF.selectedMacro, nil, nil, MacroToolkitText:GetText()) end
-        end
+            MT:SetExtraMacroText(MTF.selectedMacro, MacroToolkitText:GetText())
+        else EditMacro(MTF.selectedMacro, nil, nil, MacroToolkitText:GetText()) end
         MTF.textChanged = nil
     end
 end
@@ -1115,38 +874,26 @@ function MT:SetBackupName(dialog)
 end
 
 function MT:BackupMacros(backupname)
-    local name, texture, body, fname
     local macros = {n=backupname, d=date(L["datetime format"]), m={}}
     local tab = PanelTemplates_GetSelectedTab(MTF)
-    local var = (tab == 1) and "global" or "char"
-    local start = (tab == 1) and 1 or (MAX_ACCOUNT_MACROS + 1)
-    local finish = (tab == 1) and MAX_ACCOUNT_MACROS or (MAX_ACCOUNT_MACROS + MAX_CHARACTER_MACROS)
     if tab == 3 then
-        var = "global"
-        start = 1001
-        finish = 1000 + MT:CountExtra()
-    end
-    for m = start, finish do
-        if start > 1000 then
-            local em = MT.db.global.extra[tostring(m)]
-            name, texture, body = em.name, em.texture, em.body
-        else
-            local _
-            name, _, body = GetMacroInfo(m)
-            texture = MT:GetPickedMacroIcon(m)
+        for index, em in pairs(MT.db.global.extra) do
+            table.insert(macros.m, {index = tonumber(index), icon = em.texture, body = em.body, name = em.name})
         end
-        if name then
-            if string.find(body, "MTSB") then body = _G[format("MTSB%d", m)]:GetAttribute("macrotext") end
-            if type(texture) == "number"  then
-                fname = texture
-            else
-                fname = string.gsub(string.upper(texture), "INTERFACE\\ICONS\\", "")
+        table.sort(macros.m, function(a, b) return a.index < b.index end)
+    else
+        local start = (tab == 1) and 1 or (MAX_ACCOUNT_MACROS + 1)
+        local finish = (tab == 1) and MAX_ACCOUNT_MACROS or (MAX_ACCOUNT_MACROS + MAX_CHARACTER_MACROS)
+        for m = start, finish do
+            local name, _, body = GetMacroInfo(m)
+            if name then
+                local texture = MT:GetPickedMacroIcon(m)
+                if type(texture) ~= "number" then texture = string.gsub(string.upper(texture), "INTERFACE\\ICONS\\", "") end
+                table.insert(macros.m, {index = m, icon = texture, body = body, name = name})
             end
-            table.insert(macros.m, {index = m, icon = fname, body = body, name = name})
         end
     end
-    if not MT.db[var].backups then MT.db[var].backups = {} end
-    table.insert(MT.db[var].backups, macros)
+    table.insert(MT:GetBackupList(tab), macros)
     MT:SetLastBackupDate()
     MT:GetLastBackupDate()
 end
@@ -1154,7 +901,7 @@ end
 function MT:SetLastBackupDate()
     local tab = PanelTemplates_GetSelectedTab(MTF)
     local var = (tab == 1) and "global" or "char"
-    local backup = (tab == 3) and MT.db.global.ebackups or MT.db[var]
+    local backup = (tab == 3) and MT:GetBackupList(3) or MT.db[var]
     backup.lastbackup = date(L["datetime format"])
 end
 

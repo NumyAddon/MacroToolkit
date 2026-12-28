@@ -235,12 +235,8 @@ function MT:CreateCopyFrame()
             local body = mtmcscrollchild:GetText()
             MacroToolkitText:SetText(body)
             MacroToolkitFrame.macroBase = MAX_ACCOUNT_MACROS
-            if button.extended then
-                MacroToolkitFrame.selectedMacro = CreateMacro(name, icon, "MT", true)
-                MT:ExtendMacro(true)
-            else
-                MacroToolkitFrame.selectedMacro = CreateMacro(name, icon, body, true)
-            end
+            -- another character's extended macro, from before they were removed, can be longer than a slot holds
+            MacroToolkitFrame.selectedMacro = CreateMacro(name, icon, MT:TruncateMacroBody(body), true)
             MacroToolkitFrameTab2:GetScript("OnClick")(MacroToolkitFrameTab2)
             updateslots(mtcslottext)
             if MacroToolkitFrame.selectedMacro then

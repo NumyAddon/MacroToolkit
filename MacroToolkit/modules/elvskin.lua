@@ -39,7 +39,6 @@ function MT:ApplyElvSkin()
 		"MacroToolkitCustom",
 		"MacroToolkitAddScript",
 		"MacroToolkitAddSlot",
-		"MacroToolkitExtend",
 		"MacroToolkitShorten",
 		"MacroToolkitConditions",
 		"MacroToolkitBuilderCancel",
